@@ -10,6 +10,8 @@ export const MANAGER_DAILY_PAY = 1800;
 export const BASE_DAILY_WAGE = 610;
 /** Customers also order rice and drinks, so the bill beats the average dish price. */
 export const TICKET_MARKUP = 1.3;
+/** Stand-in capacity for roles a format doesn't need. Finite, so it survives JSON saves (Infinity becomes null). */
+export const UNLIMITED_CAPACITY = 1e9;
 
 export function seatCount(b: Pick<Branch, "format" | "seatLevel">): number {
   const f = FORMATS[b.format];
@@ -51,7 +53,7 @@ export function capacities(s: GameState, b: Branch, menu: MenuStats): Capacities
   return {
     perCook, perServer,
     cook: b.cooks * perCook,
-    server: isDeliveryOnly(f) ? Number.POSITIVE_INFINITY : b.servers * perServer,
+    server: isDeliveryOnly(f) ? UNLIMITED_CAPACITY : b.servers * perServer,
     seat: seatCapacity(b),
   };
 }

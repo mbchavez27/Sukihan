@@ -149,7 +149,9 @@ button.list-row:hover { background: rgba(226,112,79,.08); border-radius: 8px; }
 .hint { margin: 6px 0 0; font-size: 12px; font-weight: 600; color: var(--ink-2); } .warn-text { color: var(--warn); font-size: 13px; font-weight: 700; margin: 6px 0 0; }
 .money { color: #2f7a39; } .bad { color: var(--bad); } .warn { color: var(--warn); }
 .swatch { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--ink); margin: 0 4px 0 8px; vertical-align: -1px; } .swatch.money { background: var(--good); } .swatch.accent { background: var(--sky); }
-.branch-scene { width: 100%; height: 160px; display: block; border-radius: 12px; border: 2.5px solid var(--ink); margin-bottom: 10px; }
+.diorama-slot { height: 250px; border-radius: 14px; border: 2.5px solid var(--ink); overflow: hidden; background: #f3ecdc; }
+.diorama, .diorama canvas { width: 100%; height: 100%; display: block; touch-action: none; }
+.diorama-hint { margin: 4px 0 10px; text-align: center; }
 .chart { width: 100%; height: 140px; display: block; background: repeating-linear-gradient(transparent 0 19px, rgba(90,169,214,.18) 19px 20px); border-radius: 8px; }
 .news { padding: 8px 0; border-top: 2px dashed rgba(43,38,34,.14); } .news small { color: var(--ink-2); font-weight: 700; } .news p { margin: 2px 0 0; font-size: 14px; font-weight: 600; }
 .news.good p { color: #2f7a39; } .news.bad p { color: var(--bad); }

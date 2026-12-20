@@ -28,7 +28,7 @@ function staffRows(s: GameState, b: Branch): string {
 export function branchPanel(s: GameState, b: Branch): string {
   const f = FORMATS[b.format], y = b.yesterday, city = getCity(b.city);
   const earn = y ? (b.franchise ? y.revenue * ROYALTY_RATE : y.profit) : 0;
-  let body = `<canvas class="branch-scene" id="branch-scene" aria-label="Live view of the dining floor"></canvas>
+  let body = `<div class="diorama-slot" id="diorama-slot"></div><p class="hint diorama-hint">Drag to turn · pinch or scroll to zoom</p>
     <div class="stats">${stat(y ? `${y.served}/${y.demand}` : "—", "served / wanted")}${stat(y ? BOTTLENECK_TEXT[y.bottleneck] : "Opening soon", "limit", y && y.bottleneck !== "demand" ? "warn" : "")}
     ${stat(b.rating.toFixed(2), stars(b.rating))}${stat(y ? peso(earn) : "—", b.franchise ? "your royalty" : "profit yesterday", earn < 0 ? "bad" : "money")}</div>`;
 

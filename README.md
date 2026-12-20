@@ -32,6 +32,7 @@ npm run build      # typecheck + production build into dist/
 - **Expansion**: city markets differ in size, wealth, rent and competition. Island groups without a supply hub pay 25% more for food. Franchises arrive late game.
 - **Events**: critics, inspectors, typhoons, fiestas, viral videos, rent hikes, investors, strikes and more. Some need a decision.
 - **Finance**: loans with a credit limit, overdraft interest, a daily ledger, company valuation and equity.
+- **Restaurant view**: each branch opens a 3D cutaway that matches its format (turo-turo carinderia, diner booths, fine-dining chandeliers, kiosk counter, cloud kitchen with riders). Diners, queues, staff, steam and dirt follow the simulation.
 - **Info views**: colour the map by your presence, brand awareness, wealth, competition or branch profit.
 
 ## Project structure
@@ -46,6 +47,10 @@ src/
 │   ├── simulation/               # pure game rules, no DOM
 │   │   ├── state/                # GameState types, createGame, Zod save schema
 │   │   └── domain/               # demand, capacity, staffing, events, goals, finance, commands
+│   ├── branch-view/              # 3D restaurant diorama for the branch panel
+│   │   ├── domain/floor-plan.ts  # where tables, stoves, counters and queues go (testable)
+│   │   ├── models/               # procedural low-poly people, furniture, kitchen, scooters, signage
+│   │   └── scene/                # BranchDiorama: room build + animated diners, staff, steam, dirt
 │   ├── world/                    # three.js scene
 │   │   ├── domain/world-view.ts  # derives what the map shows from GameState (testable)
 │   │   └── scene/                # world, ocean shader, islands, scenery, city markers, routes, storms

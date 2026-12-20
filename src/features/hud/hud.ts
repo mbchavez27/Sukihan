@@ -1,3 +1,4 @@
+import { BranchDiorama } from "@/features/branch-view";
 import type { CityId } from "@/features/game-data";
 import {
   borrow, buildHub, closeBranch, formatGameDate, franchiseBranch, hire, letGo, openBranch, repay, runSocialCampaign, runTvCampaign,
@@ -6,7 +7,6 @@ import {
 } from "@/features/simulation";
 import { INFO_VIEWS, isInfoView, type InfoView } from "@/features/world";
 import { peso, signedPeso } from "@/lib/format";
-import { drawBranchScene } from "./components/branch-scene";
 import { drawFinanceChart } from "./components/chart";
 import { Dialog } from "./components/dialog";
 import { esc, icon, stars, type IconName } from "./components/html";
@@ -38,6 +38,8 @@ export class Hud {
   private readonly el: Record<"brand" | "rating" | "chika" | "cash" | "income" | "customers" | "date" | "speeds" | "clock" | "panel" | "views" | "legend" | "toasts" | "tools", HTMLElement>;
   private interacting = false;
   private lastNewsSeen?: NewsItem;
+  /** Created on first use and kept alive so its WebGL context survives panel re-renders. */
+  private diorama?: BranchDiorama;
 
   constructor(root: HTMLElement, private readonly host: HudHost) {
     root.innerHTML = skeleton();
@@ -89,11 +91,7 @@ export class Hud {
   /** Per-frame work: the day clock and the animated branch floor. */
   frame(timeMs: number, dayProgress: number): void {
     this.el.clock.style.strokeDashoffset = String(100 - dayProgress * 100);
-    const s = this.host.state(), o = this.ui.open;
-    if (!s || o.kind !== "branch") return;
-    const canvas = this.el.panel.querySelector<HTMLCanvasElement>("#branch-scene");
-    const b = s.branches.find((x) => x.id === o.branchId);
-    if (canvas && b) drawBranchScene(canvas, b, timeMs);
+    this.diorama?.frame(timeMs);
   }
 
   private setOpen(open: OpenPanel): void {
@@ -140,6 +138,18 @@ export class Hud {
     this.el.panel.querySelector(".panel-body")?.scrollTo({ top: scroll });
     const chart = this.el.panel.querySelector<HTMLCanvasElement>("#finance-chart");
     if (chart) drawFinanceChart(chart, s.history);
+    this.mountDiorama(s);
+  }
+
+  /** Moves the persistent 3D view into the freshly rendered branch panel, or parks it. */
+  private mountDiorama(s: GameState): void {
+    const slot = this.el.panel.querySelector("#diorama-slot");
+    const b = this.openBranch(s);
+    if (!slot || !b) { this.diorama?.setActive(false); return; }
+    this.diorama ??= new BranchDiorama();
+    slot.append(this.diorama.element);
+    this.diorama.show(b, s.brand);
+    this.diorama.setActive(true);
   }
 
   private panelHtml(s: GameState): string {

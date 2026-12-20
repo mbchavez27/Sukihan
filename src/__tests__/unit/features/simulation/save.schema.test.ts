@@ -10,6 +10,13 @@ describe("parseSave", () => {
     for (let i = 0; i < 5; i++) simulateDay(s, rng);
     expect(parseSave(JSON.parse(JSON.stringify(s)))?.day).toBe(5);
   });
+  it("round-trips a cloud kitchen, which has no servers", () => {
+    const s = createGame("Kain Tayo", "mnl");
+    s.research.done.push("cloud");
+    s.branches.push(newBranch(s, "mnl", "cloud", false));
+    simulateDay(s, seededRng(3));
+    expect(parseSave(JSON.parse(JSON.stringify(s)))?.branches[0]?.format).toBe("cloud");
+  });
   it("rejects a save with an unknown city", () => {
     const s = { ...createGame("X", "mnl"), home: "atlantis" };
     expect(parseSave(s)).toBeUndefined();
