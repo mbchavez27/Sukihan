@@ -10,4 +10,6 @@ export const MAX_VISIBLE_DINERS = 90;
 export const MAX_VISIBLE_WALKOUTS = 15;
 /** Minimum gap between full HUD refreshes. */
 export const HUD_REFRESH_MS = 400;
-export const SAVE_KEY = "kainan-tycoon-v3";
+export const SAVE_KEY = "sukihan-v3";
+/** Where saves lived before the game was renamed from Kainan Tycoon to Sukihan; read once so nobody loses progress. */
+export const LEGACY_SAVE_KEY = "kainan-tycoon-v3";

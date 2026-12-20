@@ -217,7 +217,7 @@ export class Hud {
       return;
     }
     const check = spoonCheck(s);
-    const hint = s.spoons < MAX_SPOONS && check.ready ? "Ready! Invite the Golden Spoon inspector" : s.spoons < MAX_SPOONS ? check.missing[0] ?? "" : s.franchises.length < ALL_CITIES ? "Open branches in every city on the Map" : "You did it all. Pambansang Kainan!";
+    const hint = s.spoons < MAX_SPOONS && check.ready ? "Ready! Invite the Golden Spoon inspector" : s.spoons < MAX_SPOONS ? check.missing[0] ?? "" : s.franchises.length < ALL_CITIES ? "Open branches in every city on the Map" : "You did it all. Pambansang Sukihan!";
     this.el.goal.innerHTML = `<div class="tracks"><button class="track" data-action="sheet" data-sheet="spoons" aria-label="Golden Spoons: ${s.spoons} of ${MAX_SPOONS}"><span>Spoons</span><b>${s.spoons}/${MAX_SPOONS}</b><span class="goal-fill"><i style="width:${Math.round((s.spoons / MAX_SPOONS) * 100)}%"></i></span></button>
       <button class="track" data-action="open-map" aria-label="Franchise: ${s.franchises.length} of ${ALL_CITIES} cities"><span>Cities</span><b>${s.franchises.length}/${ALL_CITIES}</b><span class="goal-fill"><i style="width:${Math.round((s.franchises.length / ALL_CITIES) * 100)}%"></i></span></button></div>
       <small class="track-hint">${esc(hint)}</small>`;

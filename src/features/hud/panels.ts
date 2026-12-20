@@ -58,7 +58,7 @@ export function goalsPanel(s: GameState): string {
   const tracks = `<div class="coming"><b>Then, two trophy tracks (play both!)</b>
     <p><b>Golden Spoons ${s.spoons}/${MAX_SPOONS}:</b> make your restaurant the best in the country.<br>
     <b>Franchise ${s.franchises.length}/${ALL_CITIES}:</b> open branches in every city on the Map.<br>
-    <b>Win both</b> to become the <em>Pambansang Kainan</em>.</p></div>`;
+    <b>Win both</b> to become the <em>Pambansang Sukihan</em>.</p></div>`;
   return sheet("Goals", rows + tracks, `Act 1: from stall to restaurant · ${s.goalsDone.length}/${GOALS.length}`);
 }
 

@@ -41,12 +41,12 @@ export function claimGoals(s: GameState): Goal[] {
   return done;
 }
 
-export type TrophyId = "golden-spoons" | "national-chain" | "pambansang-kainan";
+export type TrophyId = "golden-spoons" | "national-chain" | "pambansang-sukihan";
 export interface Trophy { readonly id: TrophyId; readonly title: string; readonly line: string }
 export const TROPHIES: ReadonlyArray<Trophy> = [
   { id: "golden-spoons", title: "Three Golden Spoons", line: "The best restaurant in the country. Food critics line up outside." },
   { id: "national-chain", title: "National chain", line: "From Laoag to General Santos, everyone has eaten at your place." },
-  { id: "pambansang-kainan", title: "Pambansang Kainan", line: "Three Golden Spoons and a branch in every city. A true national treasure." },
+  { id: "pambansang-sukihan", title: "Pambansang Sukihan", line: "Three Golden Spoons and a branch in every city. A true national treasure." },
 ];
 
 /** Trophies earned but not yet celebrated. Marks them celebrated. */
@@ -54,7 +54,7 @@ export function claimTrophies(s: GameState, allCities: number): Trophy[] {
   const earned = new Set<TrophyId>();
   if (s.spoons >= 3) earned.add("golden-spoons");
   if (s.franchises.length >= allCities) earned.add("national-chain");
-  if (earned.has("golden-spoons") && earned.has("national-chain")) earned.add("pambansang-kainan");
+  if (earned.has("golden-spoons") && earned.has("national-chain")) earned.add("pambansang-sukihan");
   const fresh = TROPHIES.filter((t) => earned.has(t.id) && !s.trophies.includes(t.id));
   s.trophies = [...s.trophies, ...fresh.map((t) => t.id)];
   return fresh;

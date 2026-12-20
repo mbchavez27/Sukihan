@@ -7,7 +7,7 @@ const lateGame = readFileSync(new URL("./fixtures/late-game.json", import.meta.u
 test("requests pop up during the rush and tapping one handles it", async ({ page }) => {
   test.slow();
   await page.clock.install();
-  await page.addInitScript((save) => localStorage.setItem("kainan-tycoon-v3", save), lateGame);
+  await page.addInitScript((save) => localStorage.setItem("sukihan-v3", save), lateGame);
   await page.goto("/");
   await page.getByRole("button", { name: "Open at 10 AM" }).click();
   await page.clock.runFor(7_000);
@@ -18,7 +18,7 @@ test("requests pop up during the rush and tapping one handles it", async ({ page
 });
 
 test("the kitchen sheet lets you give a chef a day off", async ({ page }) => {
-  await page.addInitScript((save) => localStorage.setItem("kainan-tycoon-v3", save), lateGame);
+  await page.addInitScript((save) => localStorage.setItem("sukihan-v3", save), lateGame);
   await page.goto("/");
   await page.getByRole("button", { name: "Open at 10 AM" }).click();
   await page.getByRole("button", { name: "Pause" }).click();

@@ -1,4 +1,4 @@
-import { DAY_SECONDS, HUD_REFRESH_MS, MAX_VISIBLE_DINERS, MAX_VISIBLE_WALKOUTS, SAVE_KEY } from "@/config/constants";
+import { DAY_SECONDS, HUD_REFRESH_MS, MAX_VISIBLE_DINERS, MAX_VISIBLE_WALKOUTS, LEGACY_SAVE_KEY, SAVE_KEY } from "@/config/constants";
 import type { CityId } from "@/features/game-data";
 import { Hud, inspectionCard, requestBubble, summaryCard, type View } from "@/features/hud";
 import { MapScene } from "@/features/map-view";
@@ -22,7 +22,7 @@ const HOW_TO_PLAY = `<h2>How to play</h2>
 const TRACKS_OPEN = `<h2>Two trophy tracks are open!</h2>
   <p><b>Golden Spoons:</b> make this the best restaurant in the country. Tap <b>Spoons</b> to see what the inspector wants.</p>
   <p><b>Franchise:</b> tap <b>Map</b> and open branches across the Philippines. They send money home every day.</p>
-  <p>Do both to become the <b>Pambansang Kainan</b>.</p>`;
+  <p>Do both to become the <b>Pambansang Sukihan</b>.</p>`;
 
 const WALKOUT_LINES = [
   "A group got tired of waiting and left.", "Ang haba ng pila! Some guests gave up.", "Hungry guests walked out of the line.",
@@ -82,7 +82,7 @@ export class GameController {
   }
 
   start(hotData: unknown): void {
-    const saved = parseSave(hotData) ?? parseSave(readJson(SAVE_KEY));
+    const saved = parseSave(hotData) ?? parseSave(readJson(SAVE_KEY)) ?? parseSave(readJson(LEGACY_SAVE_KEY));
     if (saved) this.load(saved, false);
     else this.hud.dialog.newGame((brand) => this.begin(brand), false);
     requestAnimationFrame((t) => this.frame(t));

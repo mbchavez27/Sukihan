@@ -32,7 +32,7 @@ export class Dialog {
   /** Name your restaurant to start. */
   newGame(onStart: (brand: string) => void, canCancel: boolean): void {
     this.options = canCancel ? [{ label: "Cancel", onChoose: () => {} }] : [];
-    this.show(`<h2>Kainan Tycoon</h2><p>You have a tiny street stall, one stove and two plastic tables. Grow it into the most famous restaurant in the country.</p>
+    this.show(`<h2>Sukihan</h2><p>You have a tiny street stall, one stove and two plastic tables. Grow it into the most famous restaurant in the country.</p>
       <form id="new-game-form" class="form">
         <label for="brand-input">Name your restaurant</label><input id="brand-input" maxlength="24" value="Kain Tayo" required autocomplete="off">
         <div class="dialog-actions"><button class="btn primary big" type="submit">Open the stall</button>${canCancel ? '<button class="btn" type="button" data-option="0">Cancel</button>' : ""}</div>

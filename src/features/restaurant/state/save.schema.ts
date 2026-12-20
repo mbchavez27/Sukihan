@@ -45,7 +45,8 @@ const v4Schema = v3Schema.extend({
   premiumIngredients: z.boolean(), sommelier: z.boolean(), spoons: z.number().int().min(0).max(3),
   inspector: z.object({ status: z.enum(["idle", "booked"]), cooldownUntil: z.number() }),
   franchises: z.array(z.object({ city: cityId, openedDay: z.number().int() })),
-  brandHappiness: z.number().min(0).max(5), trainingLevel: count, trophies: z.array(z.string()), muted: z.boolean(),
+  brandHappiness: z.number().min(0).max(5), trainingLevel: count, // The capstone trophy was "pambansang-kainan" before the rename to Sukihan.
+  trophies: z.array(z.string().transform((t) => (t === "pambansang-kainan" ? "pambansang-sukihan" : t))), muted: z.boolean(),
   // Added after v4 shipped; older v4 saves start these counters at zero.
   debtDays: count.default(0), lowStarDays: count.default(0),
   forecast: mishap.optional(), lastSpecial: dishId.optional(), specialStreak: count.default(0), autoPrep: z.boolean().default(false),

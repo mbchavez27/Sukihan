@@ -123,7 +123,7 @@ describe("trophies", () => {
     expect(claimTrophies(s, ALL_CITIES).map((t) => t.id)).toEqual(["golden-spoons"]);
     expect(claimTrophies(s, ALL_CITIES)).toHaveLength(0);
     s.franchises = Array.from({ length: ALL_CITIES }, (_, i) => ({ city: "qc" as const, openedDay: i }));
-    expect(claimTrophies(s, ALL_CITIES).map((t) => t.id)).toEqual(["national-chain", "pambansang-kainan"]);
+    expect(claimTrophies(s, ALL_CITIES).map((t) => t.id)).toEqual(["national-chain", "pambansang-sukihan"]);
   });
 });
 
@@ -146,4 +146,9 @@ describe("full game balance", () => {
       expect(run.lowestCash).toBeGreaterThan(-5000);
     }
   });
+});
+
+it("carries the old capstone trophy over to its Sukihan name", () => {
+  const old = { ...createGame("T"), trophies: ["golden-spoons", "pambansang-kainan"] };
+  expect(parseSave(old)?.trophies).toEqual(["golden-spoons", "pambansang-sukihan"]);
 });

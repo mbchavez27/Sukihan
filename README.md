@@ -1,4 +1,6 @@
-# Kainan Tycoon
+# Sukihan
+
+*Suki* is the loyal regular every Filipino eatery lives on; *-han* means "the place where". **Sukihan** is the place where everyone's a suki: grow a street stall into a three-Golden-Spoon restaurant and a chain across the Philippines.
 
 A simple restaurant game. Start with a street stall, two plastic tables and one stove, and grow it into a famous restaurant. Everything happens in a cozy 3D view: customers walk in, eat, pay and leave smiling or not.
 
@@ -15,7 +17,7 @@ A simple restaurant game. Start with a street stall, two plastic tables and one 
 
 - **Golden Spoons** (the made-up *Gintong Kutsara* guide, not Michelin): fill the Taste, Service and Ambience bars past each spoon's line, reach the star target, then invite the secret inspector. They come to eat the next day, in a trench coat, and you get the verdict that night. Three spoons win the track. The Ribeye Steak only appears after the second.
 - **Franchise:** an accurate 3D map of the Philippines with real Natural Earth coastlines (86 islands), the Cordillera and Sierra Madre ranges, Mayon, Apo, Kanlaon and Pinatubo, Laguna de Bay, Taal and Lanao, plus cities filled with buildings sized by population. Tap a city to open a branch. Branches send money home every day; opening fast makes them slip, and training lifts them. Luzon first, Visayas at 4 branches, Mindanao at 9. All 21 cities win the track.
-- **Both:** if branch happiness falls below 3.5 stars, the inspector hears about it. Win both tracks to become the **Pambansang Kainan**.
+- **Both:** if branch happiness falls below 3.5 stars, the inspector hears about it. Win both tracks to become the **Pambansang Sukihan**.
 
 ### Losing
 

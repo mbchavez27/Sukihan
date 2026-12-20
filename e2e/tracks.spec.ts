@@ -5,7 +5,7 @@ import { expect, test } from "@playwright/test";
 const lateGame = readFileSync(new URL("./fixtures/late-game.json", import.meta.url), "utf8");
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript((save) => localStorage.setItem("kainan-tycoon-v3", save), lateGame);
+  await page.addInitScript((save) => localStorage.setItem("sukihan-v3", save), lateGame);
   await page.goto("/");
   await page.getByRole("button", { name: "Open at 10 AM" }).click();
   await page.getByRole("button", { name: "Pause" }).click();

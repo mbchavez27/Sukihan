@@ -1,9 +1,9 @@
 {
-  "name": "kainan-tycoon",
+  "name": "sukihan",
   "private": true,
   "version": "0.2.0",
   "type": "module",
-  "description": "Restaurant tycoon game: grow one carinderia into a chain across the Philippines.",
+  "description": "Sukihan: grow a Filipino street stall into a three-Golden-Spoon restaurant and a chain across the Philippines.",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
