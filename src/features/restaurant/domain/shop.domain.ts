@@ -1,3 +1,4 @@
+import { syncChefs } from "./chefs.domain";
 import { DISHES, getDish, isDishId, type DishId } from "@/features/game-data";
 import { peso } from "@/lib/format";
 import { addNews, type GameState } from "../state/game-state";
@@ -143,7 +144,7 @@ function apply(s: GameState, key: ItemKey): void {
   switch (key) {
     case "table": s.tables += 1; return;
     case "space": s.stage = (s.stage + 1) as StageLevel; addNews(s, `You moved into a ${stageOf(s.stage).name}!`, "good"); return;
-    case "stove": s.stoves += 1; return;
+    case "stove": s.stoves += 1; syncChefs(s); addNews(s, `${s.chefs.at(-1)?.name ?? "A new chef"} joined the kitchen.`, "good"); return;
     case "gear": s.gearLevel += 1; return;
     case "server": s.servers += 1; return;
     case "cleaner": s.cleaners += 1; return;

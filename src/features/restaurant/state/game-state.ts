@@ -42,6 +42,45 @@ export interface DayResult {
   readonly inspection?: Inspection;
   /** Bad luck that hit today. */
   readonly mishap?: Mishap;
+  /** Plates cooked in the morning. Unsold ones are wasted. */
+  readonly prepared: number;
+  /** People who wanted to eat but the food ran out. Included in `lost`. */
+  readonly soldOut: number;
+  readonly wasted: number;
+  readonly special?: DishId;
+  readonly market: Market;
+  /** What the manager did during service; added when the day closes. */
+  readonly service?: ServiceReport;
+}
+
+/** A named cook on your line. You manage them; they do the cooking. */
+export interface Chef {
+  readonly id: number;
+  readonly name: string;
+  /** 1 to 3 stars. */
+  readonly skill: number;
+  /** 0 (exhausted) to 1 (fresh). */
+  readonly energy: number;
+  /** Set for tomorrow: resting or at cooking class. */
+  readonly off?: "rest" | "train";
+}
+
+/** Where the morning's ingredients come from. */
+export type Market = "supplier" | "palengke";
+
+/** The outcome of the live requests the player handled (or didn't) during one day. */
+export interface ServiceReport {
+  readonly handled: number;
+  readonly missed: number;
+  readonly tips: number;
+  readonly comps: number;
+  readonly repairs: number;
+  /** Customers who stormed out over an ignored complaint and didn't pay. */
+  readonly walkouts: number;
+  readonly refunds: number;
+  readonly stars: number;
+  readonly fame: number;
+  readonly cleanliness: number;
 }
 
 /** Things that go wrong on their own. A typhoon keeps people home; a dirty kitchen gets fined. Fines are included in `profit`. */
@@ -105,6 +144,17 @@ export interface GameState {
   debtDays: number;
   /** Days in a row that ended below 2 stars. Five means nobody comes anymore. */
   lowStarDays: number;
+  // ----- Daily management -----
+  /** Weather known the evening before, so the morning prep can plan for it. */
+  forecast?: Mishap;
+  lastSpecial?: DishId;
+  /** Days in a row the same special ran; regulars get bored of it. */
+  specialStreak: number;
+  /** Skip the morning prep card and use the suggested plan. */
+  autoPrep: boolean;
+  chefs: Chef[];
+  /** Plates' worth of fresh ingredients the palengke has tomorrow morning. */
+  marketStock: number;
 }
 
 export const STARTING_CASH = 15_000;
@@ -115,7 +165,7 @@ export const MAX_NEWS = 40;
 export const TRACK_DEFAULTS = {
   premiumIngredients: false, sommelier: false, spoons: 0, inspector: { status: "idle" as const, cooldownUntil: 0 },
   franchises: [] as Franchise[], brandHappiness: 3.5, trainingLevel: 0, trophies: [] as string[], muted: false,
-  debtDays: 0, lowStarDays: 0,
+  debtDays: 0, lowStarDays: 0, specialStreak: 0, autoPrep: false, chefs: [], marketStock: 0,
 };
 
 export function createGame(brand: string): GameState {

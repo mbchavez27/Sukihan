@@ -2,6 +2,7 @@ import { z } from "zod";
 import { CITIES, DISHES } from "@/features/game-data";
 import { DECOR } from "../domain/decor";
 import { TRACK_DEFAULTS, type GameState } from "./game-state";
+import { syncChefs } from "../domain/chefs.domain";
 
 const dishId = z.enum(DISHES.map((d) => d.id) as [string, ...string[]]);
 const decorId = z.enum(DECOR.map((d) => d.id) as [string, ...string[]]);
@@ -9,6 +10,7 @@ const cityId = z.enum(CITIES.map((c) => c.id) as [string, ...string[]]);
 const unit = z.number().min(0).max(1);
 const count = z.number().int().min(0);
 
+const mishap = z.discriminatedUnion("kind", [z.object({ kind: z.literal("typhoon"), name: z.string() }), z.object({ kind: z.literal("health-fine"), fine: z.number() })]);
 const mood = z.object({ taste: unit, service: unit, cleanliness: unit, ambience: unit, waiting: unit });
 const dayResult = z.object({
   day: count, demand: count, served: count, lost: count, limit: z.enum(["seats", "kitchen", "service", "none"]), avgBill: z.number(),
@@ -16,7 +18,12 @@ const dayResult = z.object({
   ratingBefore: z.number(), ratingAfter: z.number(), fameBefore: z.number(), fameAfter: z.number(), cleanlinessAfter: unit,
   royalties: z.number().default(0),
   inspection: z.object({ spoon: z.number().int().min(1).max(3), passed: z.boolean(), reason: z.string().optional() }).optional(),
-  mishap: z.discriminatedUnion("kind", [z.object({ kind: z.literal("typhoon"), name: z.string() }), z.object({ kind: z.literal("health-fine"), fine: z.number() })]).optional(),
+  mishap: mishap.optional(),
+  prepared: count.default(0), soldOut: count.default(0), wasted: count.default(0), special: dishId.optional(), market: z.enum(["supplier", "palengke"]).default("supplier"),
+  service: z.object({
+    handled: count, missed: count, tips: z.number(), comps: z.number(), repairs: z.number(), walkouts: count, refunds: z.number(),
+    stars: z.number(), fame: z.number(), cleanliness: z.number(),
+  }).optional(),
 });
 
 const v3Schema = z.object({
@@ -38,6 +45,9 @@ const v4Schema = v3Schema.extend({
   brandHappiness: z.number().min(0).max(5), trainingLevel: count, trophies: z.array(z.string()), muted: z.boolean(),
   // Added after v4 shipped; older v4 saves start these counters at zero.
   debtDays: count.default(0), lowStarDays: count.default(0),
+  forecast: mishap.optional(), lastSpecial: dishId.optional(), specialStreak: count.default(0), autoPrep: z.boolean().default(false),
+  chefs: z.array(z.object({ id: count, name: z.string().max(40), skill: z.number().int().min(1).max(3), energy: unit, off: z.enum(["rest", "train"]).optional() })).default([]),
+  marketStock: count.default(0),
 });
 
 /**
@@ -47,8 +57,10 @@ const v4Schema = v3Schema.extend({
 export function parseSave(raw: unknown): GameState | undefined {
   // The schemas mirror GameState field for field; ids are checked against the game data above.
   const v4 = v4Schema.safeParse(raw);
-  if (v4.success) return v4.data as unknown as GameState;
-  const v3 = v3Schema.safeParse(raw);
-  if (v3.success) return { ...(v3.data as unknown as Omit<GameState, "version">), ...TRACK_DEFAULTS, version: 4 } as GameState;
-  return undefined;
+  const v3 = v4.success ? undefined : v3Schema.safeParse(raw);
+  const s = v4.success ? (v4.data as unknown as GameState)
+    : v3?.success ? ({ ...(v3.data as unknown as Omit<GameState, "version">), ...TRACK_DEFAULTS, version: 4 } as GameState)
+    : undefined;
+  if (s) syncChefs(s);
+  return s;
 }

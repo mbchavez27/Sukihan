@@ -1,37 +1,32 @@
 import { clamp } from "@/lib/format";
-import { between, pickOne, type Rng } from "@/lib/rng";
-import { MAX_HISTORY, addNews, type DayResult, type GameState, type Mishap } from "../state/game-state";
+import { between, type Rng } from "@/lib/rng";
+import { MAX_HISTORY, addNews, type DayResult, type GameState, type Mishap, type ServiceReport } from "../state/game-state";
+import { endShift } from "./chefs.domain";
+import { PALENGKE_COST, PALENGKE_TASTE, WEEKEND_BOOST, autoPrep, platesAvailable, isWeekend, rememberSpecial, specialBoost, weatherFactor, type Prep } from "./prep.domain";
+import { serviceMoney } from "./requests.domain";
 import { mishapNews, trackStrikes } from "./losing.domain";
 import { nextBrandHappiness, totalRoyalties } from "./franchise.domain";
 import { applyInspection, judgeInspection } from "./spoons.domain";
 import { averageBill, capacity, dailyWages, expectedDemand, maxServed, menuAverages, moodFor, moodStars, tightestLimit } from "./restaurant.domain";
 import { stageOf } from "./stages";
 
-const WEEKEND_BOOST = 1.15;
-const DIRT_PER_CUSTOMER = 0.012;
+const DIRT_PER_CUSTOMER = 0.0075;
 const CLEANING_PER_CLEANER = 0.5;
 const OWNER_WIPES = 0.08;
 const RATING_STEP = 0.25;
-const FAME_PER_HAPPY_CUSTOMER = 0.06;
+const FAME_PER_HAPPY_CUSTOMER = 0.04;
 const FAME_DECAY = 0.01;
 /** People turned away grumble to friends; this keeps fame from running far past what you can serve. */
-const FAME_LOST_PER_TURNED_AWAY = 0.05;
+const FAME_LOST_PER_TURNED_AWAY = 0.035;
 const MIN_FAME = 5;
 
-const isWeekend = (day: number) => day % 7 === 5 || day % 7 === 6;
-
-const TYPHOON_CHANCE = 0.04;
-const TYPHOON_DEMAND = 0.35;
 const FINE_CHANCE = 0.35;
 const DIRTY_FOR_FINES = 0.35;
 const FINE_STAR_HIT = 0.3;
-const TYPHOONS = ["Ambo", "Butchoy", "Carina", "Dindo", "Enteng", "Ferdie", "Gener", "Helen", "Igme", "Julian", "Kristine", "Leon", "Marce", "Nika", "Ofel", "Pepito"] as const;
-
-/** Bad luck for the day, rolled first so it can shape everything else. No mishaps in the first week. */
+/** Bad luck for the day. Typhoons come from last night's forecast; fines hit dirty places after the first week. */
 function rollMishap(s: GameState, rng: Rng): Mishap | undefined {
-  if (s.day < 7) return undefined;
-  if (rng() < TYPHOON_CHANCE) return { kind: "typhoon", name: pickOne(rng, TYPHOONS) };
-  if (s.cleanliness < DIRTY_FOR_FINES && rng() < FINE_CHANCE) return { kind: "health-fine", fine: 1500 * (s.stage + 1) };
+  if (s.forecast) return s.forecast;
+  if (s.day >= 7 && s.cleanliness < DIRTY_FOR_FINES && rng() < FINE_CHANCE) return { kind: "health-fine", fine: 1500 * (s.stage + 1) };
   return undefined;
 }
 
@@ -39,18 +34,24 @@ function rollMishap(s: GameState, rng: Rng): Mishap | undefined {
  * Plans the next day from the restaurant as it stands at opening time.
  * Pure: it reads the state and returns what will happen; `closeDay` books it.
  */
-export function planDay(s: GameState, rng: Rng): DayResult {
+export function planDay(s: GameState, rng: Rng, prep: Prep = autoPrep(s)): DayResult {
   const day = s.day + 1;
   const mishap = rollMishap(s, rng);
-  const weather = mishap?.kind === "typhoon" ? TYPHOON_DEMAND : 1;
   const fine = mishap?.kind === "health-fine" ? mishap.fine : 0;
-  const demand = Math.max(1, Math.round(expectedDemand(s) * (isWeekend(day) ? WEEKEND_BOOST : 1) * weather * between(rng, 0.9, 1.1)));
+  const boost = specialBoost(s, prep.special);
+  const demand = Math.max(1, Math.round(expectedDemand(s) * (isWeekend(day) ? WEEKEND_BOOST : 1) * weatherFactor(mishap) * (1 + boost) * between(rng, 0.9, 1.1)));
   const cap = capacity(s);
-  const served = Math.min(demand, maxServed(cap));
-  const mood = moodFor(s, served, demand);
+  const canServe = Math.min(demand, maxServed(cap));
+  const market = prep.market === "palengke" && s.marketStock > 0 ? "palengke" : "supplier";
+  const prepared = Math.max(0, Math.min(Math.round(prep.plates), platesAvailable(s, market)));
+  const served = Math.min(canServe, prepared);
+  const soldOut = canServe - served;
+  const base = moodFor(s, served, demand);
+  // A good special makes the food feel better; selling out disappoints people even more than a line.
+  const mood = { ...base, taste: clamp(base.taste + boost * 0.5 + (market === "palengke" ? PALENGKE_TASTE : 0), 0, 1), waiting: clamp(base.waiting - (soldOut / Math.max(1, demand)) * 0.5, 0, 1) };
   const avgBill = averageBill(s);
   const revenue = served * avgBill;
-  const ingredients = Math.round(served * menuAverages(s).cost);
+  const ingredients = Math.round(prepared * menuAverages(s).cost * (market === "palengke" ? PALENGKE_COST : 1));
   const wages = dailyWages(s);
   const rent = stageOf(s.stage).rent;
   const ratingAfter = clamp(s.rating + (moodStars(mood) - s.rating) * RATING_STEP - (fine ? FINE_STAR_HIT : 0), 0, 5);
@@ -58,7 +59,8 @@ export function planDay(s: GameState, rng: Rng): DayResult {
   const cleanlinessAfter = clamp(s.cleanliness - served * DIRT_PER_CUSTOMER + s.cleaners * CLEANING_PER_CLEANER + OWNER_WIPES, 0, 1);
   const royalties = totalRoyalties(s);
   return {
-    day, demand, served, lost: demand - served, limit: served < demand ? tightestLimit(cap) : "none", avgBill,
+    day, demand, served, lost: demand - served, limit: canServe < demand ? tightestLimit(cap) : "none", avgBill,
+    prepared, soldOut, wasted: prepared - served, market, special: prep.special && s.dishes.includes(prep.special) ? prep.special : undefined,
     revenue, ingredients, wages, rent, royalties, profit: revenue + royalties - ingredients - wages - rent - fine, mood,
     ratingBefore: s.rating, ratingAfter, fameBefore: s.fame, fameAfter, cleanlinessAfter,
     inspection: judgeInspection(s, mood, ratingAfter),
@@ -70,18 +72,26 @@ export function planDay(s: GameState, rng: Rng): DayResult {
  * Books a finished day. Revenue may already have been paid out customer by customer,
  * so only the part not yet credited is added here.
  */
-export function closeDay(s: GameState, r: DayResult, alreadyCredited = 0): void {
+export function closeDay(s: GameState, planned: DayResult, alreadyCredited = 0, service?: ServiceReport): DayResult {
+  const extra = service ? serviceMoney(service) : 0;
+  const r: DayResult = service
+    ? { ...planned, service, profit: planned.profit + extra, ratingAfter: clamp(planned.ratingAfter + service.stars, 0, 5), fameAfter: Math.max(MIN_FAME, planned.fameAfter + service.fame), cleanlinessAfter: clamp(planned.cleanlinessAfter + service.cleanliness, 0, 1) }
+    : planned;
   s.day = r.day;
-  s.cash += r.revenue - alreadyCredited + r.royalties - r.ingredients - r.wages - r.rent - (r.mishap?.kind === "health-fine" ? r.mishap.fine : 0);
+  s.cash += r.revenue - alreadyCredited + r.royalties - r.ingredients - r.wages - r.rent - (r.mishap?.kind === "health-fine" ? r.mishap.fine : 0) + extra;
   s.rating = r.ratingAfter;
   s.brandHappiness = nextBrandHappiness(s, r.ratingAfter);
   s.fame = r.fameAfter;
   s.cleanliness = r.cleanlinessAfter;
-  s.totals = { customers: s.totals.customers + r.served, revenue: s.totals.revenue + r.revenue };
+  s.totals = { customers: s.totals.customers + r.served - (service?.walkouts ?? 0), revenue: s.totals.revenue + r.revenue };
   s.bestDayProfit = Math.max(s.bestDayProfit, r.profit);
   s.history = [...s.history, r].slice(-MAX_HISTORY);
+  s.forecast = undefined;
+  rememberSpecial(s, r.special);
+  endShift(s, r.served / Math.max(1, capacity(s).kitchen));
   applyInspection(s, r);
   const news = mishapNews(r);
   if (news) addNews(s, news, "bad");
   trackStrikes(s);
+  return r;
 }

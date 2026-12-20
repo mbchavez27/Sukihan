@@ -36,14 +36,14 @@ describe("goals", () => {
     const s = createGame("T");
     s.servers = 1; // goal 2 is met, but goal 1 is not yet
     expect(claimGoals(s)).toHaveLength(0);
-    s.totals.customers = 30;
+    s.totals.customers = 60;
     expect(claimGoals(s).map((g) => g.id)).toEqual(["first-customers", "hire-server"]);
     expect(currentGoal(s)?.id).toBe("add-table");
   });
 
   it("pays each reward once", () => {
     const s = createGame("T");
-    s.totals.customers = 30;
+    s.totals.customers = 60;
     claimGoals(s);
     const cash = s.cash;
     claimGoals(s);
@@ -52,12 +52,12 @@ describe("goals", () => {
 });
 
 describe("balance", () => {
-  it("lets a sensible player finish Act 1 in 25 to 90 days without going broke", () => {
+  it("lets a sensible player finish Act 1 in 18 to 60 days without going broke", () => {
     for (const seed of [1, 7, 42]) {
       const { actOneDay, lowestCash } = playBot(120, seed);
       expect(actOneDay, `seed ${seed}`).toBeDefined();
-      expect(actOneDay ?? 0).toBeGreaterThanOrEqual(25);
-      expect(actOneDay ?? 999).toBeLessThanOrEqual(90);
+      expect(actOneDay ?? 0).toBeGreaterThanOrEqual(18);
+      expect(actOneDay ?? 999).toBeLessThanOrEqual(60);
       expect(lowestCash).toBeGreaterThan(-5000);
     }
   });

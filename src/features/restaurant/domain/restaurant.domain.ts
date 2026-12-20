@@ -1,3 +1,4 @@
+import { chefTaste, workingStoves } from "./chefs.domain";
 import { getDish } from "@/features/game-data";
 import { clamp } from "@/lib/format";
 import type { GameState, Limit, Mood } from "../state/game-state";
@@ -6,11 +7,13 @@ import { stageOf } from "./stages";
 
 export const SEATS_PER_TABLE = 4;
 /** How many times a seat fills in a day. */
-export const SEAT_TURNS = 5;
-export const MEALS_PER_STOVE = 30;
+export const SEAT_TURNS = 8;
+export const MEALS_PER_STOVE = 48;
 /** The owner can serve a few tables alone; servers do the rest. */
-export const OWNER_SERVICE = 15;
-export const MEALS_PER_SERVER = 45;
+export const OWNER_SERVICE = 24;
+export const MEALS_PER_SERVER = 72;
+/** A day runs 10 AM to 9 PM with a lunch and a dinner rush, so more people come than in a short shift. */
+export const DEMAND_SCALE = 1.6;
 /** Customers order rice and drinks too, so the bill beats the dish price. */
 export const BILL_MARKUP = 1.25;
 
@@ -27,7 +30,7 @@ export interface Capacity {
 export function capacity(s: GameState): Capacity {
   return {
     seats: s.tables * SEATS_PER_TABLE * SEAT_TURNS,
-    kitchen: Math.round(s.stoves * MEALS_PER_STOVE * (1 + 0.15 * s.gearLevel)),
+    kitchen: Math.round(workingStoves(s) * MEALS_PER_STOVE * (1 + 0.15 * s.gearLevel)),
     service: OWNER_SERVICE + s.servers * MEALS_PER_SERVER,
   };
 }
@@ -60,7 +63,7 @@ export const decorPoints = (s: GameState): number => s.decor.reduce((sum, id) =>
 
 export function tasteScore(s: GameState): number {
   const variety = Math.min(0.15, Math.max(0, s.dishes.length - 3) * 0.03);
-  return clamp(0.35 + (menuAverages(s).appeal - 0.97) * 1.2 + s.gearLevel * 0.1 + (s.headChef ? 0.15 : 0) + (s.premiumIngredients ? 0.1 : 0) + variety, 0, 1);
+  return clamp(0.35 + (menuAverages(s).appeal - 0.97) * 1.2 + s.gearLevel * 0.1 + (s.headChef ? 0.15 : 0) + (s.premiumIngredients ? 0.1 : 0) + variety + chefTaste(s), 0, 1);
 }
 
 /** How the five mood parts come out for a day with this many customers. */
@@ -81,4 +84,4 @@ export function moodFor(s: GameState, served: number, demand: number): Mood {
 export const moodStars = (m: Mood): number => 5 * (0.3 * m.taste + 0.2 * m.service + 0.2 * m.cleanliness + 0.15 * m.ambience + 0.15 * m.waiting);
 
 /** Expected customers who want to eat here today, before the random wobble. */
-export const expectedDemand = (s: GameState): number => (8 + s.fame) * (0.5 + s.rating / 5);
+export const expectedDemand = (s: GameState): number => (8 + s.fame) * (0.5 + s.rating / 5) * DEMAND_SCALE;

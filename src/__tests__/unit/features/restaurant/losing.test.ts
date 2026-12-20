@@ -49,7 +49,7 @@ describe("losing", () => {
     expect(s.franchises.map((f) => f.city)).toEqual(["qc"]);
   });
 
-  it("brings typhoons and health fines, but never in the first week", () => {
+  it("fines dirty restaurants, but never in the first week (typhoons come from the forecast)", () => {
     const kinds = new Set<string>();
     for (let seed = 1; seed < 60; seed++) {
       const s = createGame("T");
@@ -58,7 +58,7 @@ describe("losing", () => {
       if (d.mishap) kinds.add(d.mishap.kind);
       if (d.mishap?.kind === "health-fine") expect(d.profit).toBe(d.revenue + d.royalties - d.ingredients - d.wages - d.rent - d.mishap.fine);
     }
-    expect([...kinds].sort()).toEqual(["health-fine", "typhoon"]);
+    expect([...kinds]).toEqual(["health-fine"]);
     const fresh = createGame("T");
     fresh.cleanliness = 0;
     for (let seed = 1; seed < 30; seed++) expect(planDay(fresh, seededRng(seed)).mishap).toBeUndefined();
@@ -70,7 +70,7 @@ describe("losing", () => {
 
   it("punishes hiring everyone on day one", () => {
     const s = createGame("T");
-    Object.assign(s, { servers: 4, cleaners: 3, stoves: 2, cash: 2000 });
+    Object.assign(s, { servers: 6, cleaners: 4, stoves: 2, cash: 2000 });
     playDays(s, 40);
     expect(lossOf(s)).toBeDefined();
   });

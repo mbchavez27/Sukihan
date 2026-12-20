@@ -13,7 +13,7 @@ const reached = (s: GameState, g: Goal) => { const [cur, target] = g.progress(s)
 
 /** Act 1: from street stall to a restaurant people talk about. Done in order, one at a time. */
 export const GOALS: ReadonlyArray<Goal> = [
-  { id: "first-customers", title: "Serve 30 customers", reward: 1000, progress: (s) => [s.totals.customers, 30] },
+  { id: "first-customers", title: "Serve 60 customers", reward: 1000, progress: (s) => [s.totals.customers, 60] },
   { id: "hire-server", title: "Hire a server", reward: 1500, progress: (s) => [s.servers, 1] },
   { id: "add-table", title: "Add a table", reward: 1000, progress: (s) => [s.tables, 3] },
   { id: "first-decor", title: "Buy a decoration", reward: 1000, progress: (s) => [s.decor.length, 1] },

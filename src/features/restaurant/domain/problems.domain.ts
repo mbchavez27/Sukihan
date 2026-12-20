@@ -4,12 +4,13 @@ import { capacity, dailyWages } from "./restaurant.domain";
 import { findItem, type ItemKey, type ShopTab } from "./shop.domain";
 import { LAST_STAGE, STAGES, stageOf, type StageLevel } from "./stages";
 import { BRAND_HAPPINESS_FOR_SPOONS, spoonCheck } from "./spoons.domain";
+import { isTired } from "./chefs.domain";
 import { STAR_FLOOR, STRIKES_TO_LOSE, daysLeft } from "./losing.domain";
 
-export type ProblemId = "bankruptcy-warning" | "stars-warning" | "line" | "dirty" | "slow-service" | "bland" | "plain" | "empty" | "losing-money" | "branches-slipping" | "inspector-ready";
+export type ProblemId = "bankruptcy-warning" | "stars-warning" | "line" | "dirty" | "slow-service" | "bland" | "plain" | "empty" | "losing-money" | "branches-slipping" | "inspector-ready" | "tired-chefs";
 
 /** Where tapping the bubble takes the player. */
-export type ProblemFix = { readonly kind: "shop"; readonly tab: ShopTab; readonly item?: ItemKey } | { readonly kind: "map" } | { readonly kind: "spoons" };
+export type ProblemFix = { readonly kind: "shop"; readonly tab: ShopTab; readonly item?: ItemKey } | { readonly kind: "map" } | { readonly kind: "spoons" } | { readonly kind: "chefs" };
 
 /** The single most important thing to fix, worded for a bubble over the restaurant. */
 export interface Problem {
@@ -42,6 +43,8 @@ export function topProblem(s: GameState, day: DayResult | undefined): Problem | 
   if (day.profit < 0 && s.cash < dailyWages(s) * 3) {
     return { id: "losing-money", title: "Losing money!", tip: `You lost ${peso(-day.profit)} yesterday. Let some staff go or add tables.`, fix: shop("staff") };
   }
+  const tired = s.chefs.filter(isTired);
+  if (tired.length > 0) return { id: "tired-chefs", title: tired.length === 1 ? `${tired[0]?.name} is exhausted` : `${tired.length} chefs are exhausted`, tip: "Tired chefs cook slowly and badly. Give them a day off.", fix: { kind: "chefs" } };
   if (s.cleanliness < 0.45) return { id: "dirty", title: "It's dirty!", tip: "Customers hate sticky tables. Hire a cleaner.", fix: shop("staff", "cleaner") };
   if (day.lost >= Math.max(3, day.demand * 0.15) && day.limit !== "none") {
     const fix = LIMIT_FIX[day.limit];

@@ -1,7 +1,7 @@
 import { CITIES } from "@/features/game-data";
 import { seededRng } from "@/lib/rng";
 import {
-  SHOP_TABS, bookInspector, buy, claimGoals, claimTrophies, closeDay, createGame, currentGoal, dailyWages, franchiseCost, franchiseStatus,
+  SHOP_TABS, chefClassCost, restChef, trainChef, autoHandle, autoPrep, bookInspector, buy, planRequests, rollForecast, settleRequests, claimGoals, claimTrophies, closeDay, createGame, currentGoal, dailyWages, franchiseCost, franchiseStatus,
   openFranchise, planDay, shopItems, topProblem, trainFranchisees, trainingCost, type GameState, type ItemKey, type ShopItem,
 } from "@/features/restaurant";
 
@@ -27,7 +27,7 @@ export interface BotRun {
  * work on the current goal, buy the cheapest useful thing, then chase spoons and open franchises.
  * Used to check the whole game is winnable and paced.
  */
-export function playBot(days: number, seed = 7): BotRun {
+export function playBot(days: number, seed = 7, handleRate = 0.75): BotRun {
   const s = createGame("Bot Kainan");
   const rng = seededRng(seed);
   let lowestCash = s.cash;
@@ -53,8 +53,15 @@ export function playBot(days: number, seed = 7): BotRun {
     if (next && s.rating >= 4 && (!s.franchises.length || s.brandHappiness >= 3.6) && s.cash > franchiseCost(s, next.id) + 80_000) openFranchise(s, next.id);
     if (s.franchises.length && s.brandHappiness < 3.7 && s.cash > trainingCost(s) + 50_000) trainFranchisees(s);
 
+    // Rest whoever is worn out; send someone to class when there's spare cash.
+    for (const c of s.chefs) if (!c.off && c.energy < 0.35) restChef(s, c.id);
+    const student = s.chefs.find((c) => !c.off && c.skill < 3 && c.energy > 0.6);
+    if (student && s.cash > chefClassCost(student) + 40_000) trainChef(s, student.id);
     const spoonsBefore = s.spoons;
-    closeDay(s, planDay(s, rng));
+    const day = planDay(s, rng, autoPrep(s));
+    const requests = planRequests(s, day, rng);
+    closeDay(s, day, 0, settleRequests(s, day, requests, autoHandle(requests, handleRate, rng)));
+    rollForecast(s, rng);
     claimGoals(s);
     claimTrophies(s, CITIES.length);
     if (s.spoons > spoonsBefore) spoonDays.push(s.day);
