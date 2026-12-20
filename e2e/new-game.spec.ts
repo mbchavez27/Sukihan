@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 async function openStall(page: Page, name = "Lutong Bahay") {
   await page.goto("/");
+  await page.getByRole("button", { name: "New game" }).click();
   await page.getByLabel("Name your restaurant").fill(name);
   await page.getByRole("button", { name: "Open the stall" }).click();
   await page.getByRole("button", { name: "Open for business" }).click();
@@ -33,6 +34,7 @@ test("a business day ends with a summary and a tip", async ({ page }) => {
 
 test("the morning prep lets you pick a special, a market and how much to cook", async ({ page }) => {
   await page.goto("/");
+  await page.getByRole("button", { name: "New game" }).click();
   await page.getByLabel("Name your restaurant").fill("Prep Test");
   await page.getByRole("button", { name: "Open the stall" }).click();
   await page.getByRole("button", { name: "Open for business" }).click();
@@ -52,6 +54,7 @@ test("the morning prep lets you pick a special, a market and how much to cook", 
 
 test("the date opens a calendar with paydays marked", async ({ page }) => {
   await page.goto("/");
+  await page.getByRole("button", { name: "New game" }).click();
   await page.getByLabel("Name your restaurant").fill("Kalendaryo");
   await page.getByRole("button", { name: "Open the stall" }).click();
   await page.getByRole("button", { name: "Open for business" }).click();
@@ -61,4 +64,29 @@ test("the date opens a calendar with paydays marked", async ({ page }) => {
   const calendar = page.getByRole("region", { name: "Calendar" });
   await expect(calendar).toContainText("January 2027");
   await expect(calendar.getByLabel("Friday, January 15, payday")).toBeVisible();
+});
+
+test("the main menu continues a saved restaurant and pauses the game when opened", async ({ page }) => {
+  await openStall(page, "Menu Test");
+  await page.getByRole("button", { name: "Main menu" }).click();
+  await expect(page.getByRole("heading", { name: "Sukihan" })).toBeVisible();
+  await page.getByRole("button", { name: "Resume" }).click();
+  await expect(page.locator("#hud-brand")).toBeVisible();
+
+  await page.reload();
+  await expect(page.locator(".menu-save")).toHaveText("Menu Test · Day 1");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("button", { name: "Open at 10 AM" })).toBeVisible();
+});
+
+test("starting over from the menu asks first", async ({ page }) => {
+  await openStall(page, "Old Stall");
+  await page.getByRole("button", { name: "Main menu" }).click();
+  await page.getByRole("button", { name: "New game" }).click();
+  await page.getByRole("button", { name: "Yes, start over" }).click();
+  await page.getByLabel("Name your restaurant").fill("New Stall");
+  await page.getByRole("button", { name: "Open the stall" }).click();
+  await page.getByRole("button", { name: "Open for business" }).click();
+  await page.getByRole("button", { name: "Open at 10 AM" }).click();
+  await expect(page.locator("#hud-brand")).toHaveText("New Stall");
 });

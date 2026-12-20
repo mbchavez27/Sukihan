@@ -73,6 +73,7 @@ export class GameController {
       setMuted: (muted) => { if (this.state) this.state.muted = muted; this.sound.setMuted(muted); this.hud.render(true, this.paidToday); },
       setPixelArt: (on) => { if (this.state) this.state.pixelArt = on; this.scene.setPixelArt(on); this.hud.render(true, this.paidToday); this.save(); },
       requestNewGame: () => this.confirmNewGame(),
+      openMenu: () => this.openMenu(),
       onDialogChange: (open) => { this.dialogOpen = open; },
       dayRunning: () => !!this.today,
     });
@@ -82,19 +83,52 @@ export class GameController {
   }
 
   start(hotData: unknown): void {
-    const saved = parseSave(hotData) ?? parseSave(readJson(SAVE_KEY)) ?? parseSave(readJson(LEGACY_SAVE_KEY));
-    if (saved) this.load(saved, false);
-    else this.hud.dialog.newGame((brand) => this.begin(brand), false);
+    // A hot reload drops you straight back into the game; a real visit starts at the title screen.
+    const hot = parseSave(hotData);
+    if (hot) this.load(hot, false);
+    else this.showTitle();
     requestAnimationFrame((t) => this.frame(t));
   }
 
+  /** The title screen before any game is loaded. */
+  private showTitle(): void {
+    const saved = parseSave(readJson(SAVE_KEY)) ?? parseSave(readJson(LEGACY_SAVE_KEY));
+    this.hud.menu.show({
+      save: saved && menuSave(saved),
+      inGame: false,
+      onContinue: () => { if (saved) this.load(saved, false); },
+      onNewGame: () => (saved ? this.confirmNewGame() : this.hud.dialog.newGame((brand) => this.begin(brand), true)),
+      onHowToPlay: () => this.showHowToPlay(),
+    });
+  }
+
+  /** The menu over a running game: the game pauses until you resume. */
+  private openMenu(): void {
+    const s = this.state;
+    if (!s || this.hud.menu.isOpen) return;
+    this.hud.menu.show({
+      save: menuSave(s),
+      inGame: true,
+      onContinue: () => {},
+      onNewGame: () => this.confirmNewGame(),
+      onHowToPlay: () => this.showHowToPlay(),
+    });
+  }
+
+  private showHowToPlay(): void {
+    this.hud.dialog.card(HOW_TO_PLAY, [{ label: "Back", onChoose: () => {} }]);
+  }
+
   private begin(brand: string): void {
+    this.abandonDay();
+    this.hud.menu.close();
     const s = createGame(brand);
     addNews(s, `${brand} opens its first stall. Kain tayo!`, "good");
     this.load(s, true);
   }
 
   private load(s: GameState, fresh: boolean): void {
+    this.hud.menu.close();
     this.state = s;
     if (s.marketStock === 0) rollForecast(s, this.rng);
     this.sound.setMuted(s.muted);
@@ -114,6 +148,18 @@ export class GameController {
       { label: "Yes, start over", onChoose: () => this.hud.dialog.newGame((brand) => this.begin(brand), true) },
       { label: "Keep playing", onChoose: () => {} },
     ]);
+  }
+
+  /** Drops a day in progress without booking it, so a new game starts clean. */
+  private abandonDay(): void {
+    if (!this.today) return;
+    this.scene.closeUp();
+    for (const id of [...this.live.keys()]) this.missRequest(id, false);
+    this.requests = [];
+    this.today = undefined;
+    this.dayClock = 0;
+    this.paidToday = 0;
+    this.hud.setServiceMode(false);
   }
 
   private setView(view: View): void {
@@ -247,7 +293,7 @@ export class GameController {
       <div class="ledger"><span>Golden Spoons</span><b>${s.spoons}</b></div>
       <div class="ledger"><span>Branches</span><b>${s.franchises.length}</b></div>
       <p class="hint">Every big chef has closed a place or two. Try again?</p></div>`, [
-      { label: "Open a new stall", onChoose: () => this.hud.dialog.newGame((brand) => this.begin(brand), false) },
+      { label: "Back to the main menu", onChoose: () => this.showTitle() },
     ]);
   }
 
@@ -398,3 +444,5 @@ export class GameController {
     if (this.state) writeJson(SAVE_KEY, this.state);
   }
 }
+
+const menuSave = (s: GameState) => ({ brand: s.brand, day: s.day + 1, spoons: s.spoons, branches: s.franchises.length });

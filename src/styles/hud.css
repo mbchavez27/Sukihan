@@ -485,3 +485,16 @@ i.pay { color: #2f7a39; } i.hol { color: var(--coral); }
 .rush-badge { font: 700 12px Kalam, cursive; color: #fff; background: var(--coral); border-radius: 999px; padding: 1px 8px; white-space: nowrap; animation: pop .35s ease, rush-glow 1.2s ease-in-out infinite; }
 @keyframes rush-glow { 50% { box-shadow: 0 0 0 4px rgba(226,112,79,.25); } }
 @media (max-width: 600px) { .rush-badge { position: absolute; top: -12px; left: 8px; font-size: 11px; } .cal-cell { min-height: 40px; } .cal-cell small { display: none; } }
+
+/* Main menu: a taped title card over the blurred street. Dialogs (z 10) open on top of it. */
+.main-menu { position: fixed; inset: 0; z-index: 9; display: grid; place-items: center; padding: 20px; background: radial-gradient(ellipse at center, rgba(251,247,238,.25), rgba(60,48,30,.5)); backdrop-filter: blur(6px); }
+.main-menu[hidden] { display: none; }
+.hud.menu-open > :not(.main-menu):not(.dialog-backdrop) { visibility: hidden; }
+.menu-card { width: min(400px, 100%); text-align: center; padding: 30px 24px 24px 38px; transform: rotate(-0.8deg); }
+.menu-kicker { margin: 0; font: 700 18px Kalam, cursive; color: var(--coral); transform: rotate(-3deg); }
+.menu-title { margin: 0; font: 700 64px/1 Kalam, "Comic Sans MS", cursive; display: inline-block; background: linear-gradient(transparent 62%, rgba(226,112,79,.45) 62% 86%, transparent 86%); padding: 0 6px; }
+.menu-tagline { margin: 10px 0 4px !important; color: var(--ink-2); }
+.menu-save { margin: -2px 0 4px !important; font-size: 13px; color: var(--ink-2); }
+.menu-card .btn { width: 100%; }
+#hud-menu svg { width: 20px; height: 20px; }
+@media (max-width: 760px) { .menu-title { font-size: 52px; } .menu-card { padding: 26px 16px 18px 28px; } }

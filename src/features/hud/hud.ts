@@ -7,6 +7,7 @@ import {
 import { calendarPanel, clockTime, kitchenPanel, prepCard, updatePrep } from "./manager";
 import { peso, pesoExact, signedPeso } from "@/lib/format";
 import { Dialog } from "./components/dialog";
+import { MainMenu } from "./components/main-menu";
 import { confetti } from "./components/confetti";
 import { esc, icon, stars } from "./components/html";
 import { coachTarget } from "./domain/coach";
@@ -25,6 +26,8 @@ export interface HudHost {
   readonly setMuted: (muted: boolean) => void;
   readonly setPixelArt: (on: boolean) => void;
   readonly requestNewGame: () => void;
+  /** Opens the main menu over the game (and pauses it). */
+  readonly openMenu: () => void;
   readonly onDialogChange: (open: boolean) => void;
   /** True while customers are in; chef changes then start tomorrow. */
   readonly dayRunning: () => boolean;
@@ -47,6 +50,7 @@ const SPEED_BUTTONS: ReadonlyArray<readonly [Speed, "pause" | "play" | "fast", s
 /** The simple paper HUD: three numbers, a goal, a Shop button, the day clock, and the two trophy tracks. */
 export class Hud {
   readonly dialog: Dialog;
+  readonly menu: MainMenu;
   readonly bubble: HTMLButtonElement;
   private sheet: Sheet = { kind: "none" };
   private view: View = "restaurant";
@@ -61,7 +65,8 @@ export class Hud {
     root.innerHTML = skeleton();
     const q = (sel: string) => { const n = root.querySelector<HTMLElement>(sel); if (!n) throw new Error(`HUD element missing: ${sel}`); return n; };
     this.el = { brand: q("#hud-brand"), stars: q("#hud-stars"), place: q("#hud-place"), goal: q("#hud-goal"), fame: q("#hud-fame"), cash: q("#hud-cash"), today: q("#hud-today"), clock: q("#hud-clock-arc"), speeds: q("#hud-speeds"), panel: q("#hud-panel"), toasts: q("#hud-toasts"), chika: q("#hud-chika"), actions: q("#hud-actions"), mute: q("#hud-mute"), time: q("#hud-time"), pixel: q("#hud-pixel"), rush: q("#hud-rush") };
-    this.dialog = new Dialog(root, (open) => host.onDialogChange(open));
+    this.menu = new MainMenu(root, (open) => { root.classList.toggle("menu-open", open); host.onDialogChange(open || this.dialog.isOpen); });
+    this.dialog = new Dialog(root, (open) => host.onDialogChange(open || this.menu.isOpen));
     this.bubble = document.createElement("button");
     this.bubble.className = "problem-bubble";
     this.bubble.hidden = true;
@@ -70,7 +75,12 @@ export class Hud {
     this.el.panel.addEventListener("pointerdown", () => { this.interacting = true; });
     addEventListener("pointerup", () => { this.interacting = false; });
     addEventListener("pointercancel", () => { this.interacting = false; });
-    addEventListener("keydown", (e) => { if (e.key === "Escape" && !this.dialog.isOpen) this.setSheet({ kind: "none" }); });
+    addEventListener("keydown", (e) => {
+      if (e.key !== "Escape" || this.dialog.isOpen) return;
+      if (this.menu.isOpen) { if (this.menu.canResume) this.menu.close(); }
+      else if (this.sheet.kind !== "none") this.setSheet({ kind: "none" });
+      else if (host.state()) host.openMenu();
+    });
   }
 
   get currentView(): View { return this.view; }
@@ -309,6 +319,7 @@ export class Hud {
       case "mute": { const s = this.host.state(); if (s) this.host.setMuted(!s.muted); return; }
       case "pixel": { const s = this.host.state(); if (s) this.host.setPixelArt(!s.pixelArt); return; }
       case "new-game": return this.host.requestNewGame();
+      case "menu": return this.host.openMenu();
     }
   }
 }
@@ -320,7 +331,7 @@ function skeleton(): string {
     <div class="hud-card brand-card"><b id="hud-brand"></b><div id="hud-stars" class="stars-row"></div><button id="hud-place" class="date-btn" data-action="sheet" data-sheet="calendar" aria-label="Open the calendar"></button></div>
     <div class="hud-card goal-card" id="hud-goal" aria-live="polite"></div>
     <div class="hud-side"><div class="hud-card fame-card" title="Fame: how many people know you">${icon("fame")}<b id="hud-fame"></b><small>fame</small></div>
-      <div class="hud-settings"><button id="hud-pixel" data-action="pixel" aria-label="Pixel art look">${icon("pixel")}</button><button id="hud-mute" data-action="mute" aria-label="Sound on or off"></button></div></div>
+      <div class="hud-settings"><button id="hud-pixel" data-action="pixel" aria-label="Pixel art look">${icon("pixel")}</button><button id="hud-mute" data-action="mute" aria-label="Sound on or off"></button><button id="hud-menu" data-action="menu" aria-label="Main menu">${icon("burger")}</button></div></div>
   </div>
   <button class="chika" id="hud-chika" data-action="sheet" data-sheet="news" aria-live="polite" aria-label="Latest chika. Tap for all news"></button>
   <div class="hud-toasts" id="hud-toasts" aria-live="assertive"></div>

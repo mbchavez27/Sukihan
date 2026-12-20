@@ -9,6 +9,7 @@ test("requests pop up during the rush and tapping one handles it", async ({ page
   await page.clock.install();
   await page.addInitScript((save) => localStorage.setItem("sukihan-v3", save), lateGame);
   await page.goto("/");
+  await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: "Open at 10 AM" }).click();
   await page.clock.runFor(7_000);
   const bubble = page.locator(".req-bubble").first();
@@ -20,6 +21,7 @@ test("requests pop up during the rush and tapping one handles it", async ({ page
 test("the kitchen sheet lets you give a chef a day off", async ({ page }) => {
   await page.addInitScript((save) => localStorage.setItem("sukihan-v3", save), lateGame);
   await page.goto("/");
+  await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: "Open at 10 AM" }).click();
   await page.getByRole("button", { name: "Pause" }).click();
   await page.getByRole("button", { name: "Kitchen", exact: true }).click();
@@ -31,6 +33,7 @@ test("you seat a group, take their order, serve the food and collect the bill", 
   test.slow();
   await page.clock.install();
   await page.goto("/");
+  await page.getByRole("button", { name: "New game" }).click();
   await page.getByLabel("Name your restaurant").fill("Host Test");
   await page.getByRole("button", { name: "Open the stall" }).click();
   await page.getByRole("button", { name: "Open for business" }).click();
