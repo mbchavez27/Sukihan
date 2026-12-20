@@ -27,7 +27,7 @@ test("the kitchen sheet lets you give a chef a day off", async ({ page }) => {
   await expect(page.locator(".toast", { hasText: "gets tomorrow off" })).toBeVisible();
 });
 
-test("you seat a group, take their order and serve the food", async ({ page }) => {
+test("you seat a group, take their order, serve the food and collect the bill", async ({ page }) => {
   test.slow();
   await page.clock.install();
   await page.goto("/");
@@ -55,4 +55,13 @@ test("you seat a group, take their order and serve the food", async ({ page }) =
   for (let i = 0; i < 80 && !(await serve.isVisible()); i++) await page.clock.runFor(200);
   await serve.dispatchEvent("click");
   await expect(page.getByRole("button", { name: /^Serve .* to table/ })).toHaveCount(0);
+
+  // They eat, ask for the bill, and the money lands the moment you tap.
+  const bill = page.getByRole("button", { name: /^Collect the bill/ }).first();
+  for (let i = 0; i < 80 && !(await bill.isVisible()); i++) await page.clock.runFor(200);
+  const cash = page.locator("#hud-cash");
+  const before = await cash.textContent();
+  await bill.dispatchEvent("click");
+  await expect(cash).not.toHaveText(before ?? "");
+  await expect(page.locator(".cash-pop")).toBeVisible();
 });

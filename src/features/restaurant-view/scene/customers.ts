@@ -144,8 +144,6 @@ export class CustomerFlow {
   private seed = 0;
   private nextId = 0;
   private speech: Array<{ obj: CSS2DObject; life: number }> = [];
-  /** Bills you collected by tapping, paid out on the next update. */
-  private collected: Payment[] = [];
 
   /** Current game speed: staff work at a human pace, so on Fast they fall behind. */
   private speed = 1;
@@ -158,6 +156,8 @@ export class CustomerFlow {
     private readonly onHost: (e: HostEvent) => void = () => {},
     private readonly onJob: (j: StaffJob) => void = () => {},
     private readonly onKitchen: (e: KitchenEvent) => void = () => {},
+    /** Pays a bill right away (tapped bills don't wait for the next frame). */
+    private readonly onPay: (p: Payment) => void = () => {},
   ) {
     parent.add(this.markers);
   }
@@ -241,7 +241,7 @@ export class CustomerFlow {
     return total;
   }
 
-  update(dt: number, payments: Payment[]): void {
+  update(dt: number): void {
     if (!this.layout || !this.plan) return;
     this.clock += dt;
     while (this.arrivals[0] && this.arrivals[0].at <= this.clock) {
@@ -290,9 +290,9 @@ export class CustomerFlow {
         case "bill":
           p.waited += dt;
           this.ring(p.tableTag?.el, 1 - p.waited / Math.min(this.staffAfter(STAFF_BILL_AFTER, this.plan.help.serve), this.patience() * 1.3));
-          if (p.waited >= this.staffAfter(STAFF_BILL_AFTER, this.plan.help.serve)) this.collect(p, "staff", payments);
+          if (p.waited >= this.staffAfter(STAFF_BILL_AFTER, this.plan.help.serve)) this.collect(p, "staff");
           // Tired of waiting for the bill: they head for the door. A guard makes sure they pay first.
-          else if (p.waited >= this.patience() * 1.3) { if (this.plan.help.guard) { p.happy = false; this.collect(p, "staff", payments); } else this.stormOff(p); }
+          else if (p.waited >= this.patience() * 1.3) { if (this.plan.help.guard) { p.happy = false; this.collect(p, "staff"); } else this.stormOff(p); }
           break;
       }
       this.tickEmote(p, dt);
@@ -563,11 +563,12 @@ export class CustomerFlow {
   }
 
   /** They pay, leave (smiling or not) and the dishes stay until someone clears them. */
-  private collect(p: Party, by: Who, payments: Payment[] = this.collected): void {
+  private collect(p: Party, by: Who): void {
     if (p.phase !== "bill" || p.table === undefined) return;
     this.host.record("bill", by);
     if (by === "staff") this.onJob({ kind: "order", at: this.tableCentre(p.table) });
-    payments.push({ amount: this.bill(p), at: p.members[0]?.position.clone() ?? v(0, 0), happy: p.happy, inspector: p.inspector });
+    // Money lands in your cash the moment the bill is collected.
+    this.onPay({ amount: this.bill(p), at: p.members[0]?.position.clone() ?? v(0, 0), happy: p.happy, inspector: p.inspector });
     this.showEmote(p, p.happy);
     this.speak(p, p.happy ? "leaveHappy" : "leaveAngry", 0.45);
     if (by === "you") this.onHost("paid");

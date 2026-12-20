@@ -132,7 +132,7 @@ export class RestaurantScene {
     this.scene.add(this.hemi, this.sun, this.sun.target, ground, road, this.roomGroup, this.furniture, this.decorGroup, this.staff, this.crowd, this.bubbleAnchor, this.street.group);
     this.road = road;
 
-    this.flow = new CustomerFlow(this.crowd, rng, (e) => this.handlers.onHost(e), (j) => this.staffJob(j), (e) => this.kitchenEvent(e));
+    this.flow = new CustomerFlow(this.crowd, rng, (e) => this.handlers.onHost(e), (j) => this.staffJob(j), (e) => this.kitchenEvent(e), (p) => this.pay(p));
     this.scene.add(this.rain);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
@@ -290,9 +290,7 @@ export class RestaurantScene {
     const dt = Math.min(0.1, (timeMs - (this.lastMs || timeMs)) / 1000);
     this.lastMs = timeMs;
     this.clock += gameDt;
-    const payments: Payment[] = [];
-    this.flow.update(gameDt, payments);
-    for (const p of payments) { this.popMoney(p); this.handlers.onPaid(p.amount, p.inspector); }
+    this.flow.update(gameDt);
     this.animateStaff(this.clock);
     this.animateSteam(timeMs / 1000);
     this.dirt.forEach((d, i) => { d.visible = i < Math.round(Math.max(0, 0.85 - this.cleanliness) * DIRT_SPOTS * 1.3); });
@@ -610,6 +608,11 @@ export class RestaurantScene {
       p.mesh.scale.setScalar(0.6 + k * 1.4);
       p.mesh.visible = k < 0.9;
     }
+  }
+
+  private pay(p: Payment): void {
+    this.popMoney(p);
+    this.handlers.onPaid(p.amount, p.inspector);
   }
 
   private popMoney(p: Payment): void {
