@@ -7,6 +7,8 @@ import type { Rng } from "@/lib/rng";
 import { layoutFor, seatsFor, type Layout } from "../domain/layout";
 import { createRoom, createSign, createStall, type RoomStyle } from "../models/building";
 import { createDecor } from "../models/decor";
+import { createProp } from "../models/carinderia";
+import { getDish } from "@/features/game-data";
 import { createTable } from "../models/furniture";
 import { createHood, createKitchenProp, createKitchenWall, createPass, createStation, createTuroTuro } from "../models/kitchen";
 import { box, mat, sphere } from "../models/kit";
@@ -66,6 +68,8 @@ export class RestaurantScene {
   /** Which stoves have a cook today (chefs on a day off leave theirs empty). */
   private cooksIn: boolean[] = [];
   private offToday: ReadonlyArray<number> = [];
+  private fans: THREE.Group[] = [];
+  private pixelArt = true;
   private fish?: THREE.Object3D;
   private cleanliness = 1;
   private busy = 0.3;
@@ -134,12 +138,12 @@ export class RestaurantScene {
   /** `offToday`: chefs not in the kitchen right now (defaults to whoever is booked off). */
   sync(s: GameState, offToday: ReadonlyArray<number> = s.chefs.filter((c) => c.off).map((c) => c.id)): void {
     this.offToday = offToday;
-    const roomKey = `${s.stage}|${s.brand}|${s.decor.includes("signboard")}`;
+    const roomKey = `${s.stage}|${s.brand}|${s.decor.includes("signboard")}|${s.dishes.join(",")}`;
     const sameRoom = roomKey === this.keys.room;
     if (!sameRoom) {
       const firstBuild = this.keys.room === "";
       this.keys = { room: roomKey, tables: "", decor: "", staff: "" };
-      this.buildRoom(s.stage, s.brand, s.decor.includes("signboard"));
+      this.buildRoom(s.stage, s.brand, s.decor.includes("signboard"), s.dishes.map((id) => ({ name: getDish(id).name, price: getDish(id).price })));
       this.frameCamera(!firstBuild);
     }
     const layout = this.layout;
@@ -211,6 +215,13 @@ export class RestaurantScene {
     }
   }
 
+  /** Chunky pixel-art look on or off. */
+  setPixelArt(on: boolean): void {
+    if (on === this.pixelArt) return;
+    this.pixelArt = on;
+    this.resize();
+  }
+
   /** Hides the restaurant while the map is shown; customers keep moving but nothing is drawn. */
   setActive(active: boolean): void {
     this.active = active;
@@ -232,6 +243,11 @@ export class RestaurantScene {
     this.dirt.forEach((d, i) => { d.visible = i < Math.round(Math.max(0, 0.85 - this.cleanliness) * DIRT_SPOTS * 1.3); });
     // The kitchen door swings as servers go in and out.
     if (this.kitchenDoor) this.kitchenDoor.rotation.y = -0.15 - Math.abs(Math.sin(this.clock * (0.6 + this.busy))) * 0.9;
+    for (const f of this.fans) {
+      const blades = f.userData.blades as THREE.Object3D | undefined, head = f.userData.head as THREE.Object3D | undefined;
+      if (blades) blades.rotation.z += dt * 14;
+      if (head) head.rotation.y = Math.sin(timeMs / 2200) * 0.7;
+    }
     if (this.fish) this.fish.position.x = Math.sin(timeMs / 1500) * 0.25;
     if (this.rain.visible) this.rain.position.y = -((timeMs / 1000) * 14 % 12);
     this.updateLight(dayProgress);
@@ -245,7 +261,7 @@ export class RestaurantScene {
 
   // ---------- building ----------
 
-  private buildRoom(stage: StageLevel, brand: string, hasSign: boolean): void {
+  private buildRoom(stage: StageLevel, brand: string, hasSign: boolean, menu: ReadonlyArray<{ name: string; price: number }>): void {
     const layout = layoutFor(stage);
     this.layout = layout;
     this.roomGroup.clear();
@@ -282,6 +298,14 @@ export class RestaurantScene {
       const sign = createSign(brand, layout.width, stage === 0 ? "#2f6f99" : ROOM_STYLES[stage].trim);
       sign.position.set(0, stage === 0 ? 2.75 : 2.75, stage === 0 ? -layout.depth / 2 + 2.3 : -layout.depth / 2 - 0.1);
       this.roomGroup.add(sign);
+    }
+    this.fans = [];
+    for (const p of layout.props) {
+      const g = createProp(p.kind, menu);
+      g.position.set(p.x, g.position.y, p.z);
+      g.rotation.y = p.rot ?? 0;
+      this.roomGroup.add(g);
+      if (p.kind === "fan") this.fans.push(g);
     }
     this.dirt = Array.from({ length: DIRT_SPOTS }, (_, i) => {
       const d = new THREE.Mesh(new THREE.CircleGeometry(0.12 + hash(i, 4) * 0.12, 7), mat("#6b5233", { opacity: 0.75 }));
@@ -487,6 +511,9 @@ export class RestaurantScene {
     if (!parent) return;
     const { clientWidth: w, clientHeight: h } = parent;
     if (!w || !h) return;
+    // Pixel mode draws the scene at a fraction of the screen and lets the browser scale it up without smoothing.
+    this.renderer.setPixelRatio(this.pixelArt ? 1 / (w < 600 ? 2 : 3) : Math.min(window.devicePixelRatio, 2));
+    this.renderer.domElement.style.imageRendering = this.pixelArt ? "pixelated" : "auto";
     this.renderer.setSize(w, h, false);
     this.labels.setSize(w, h);
     const wasPortrait = this.camera.aspect < 1;

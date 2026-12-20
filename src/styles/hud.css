@@ -337,3 +337,85 @@ h2, h3, .hand, #hud-cash, .brand-card b, .tool span { font-family: Kalam, "Comic
 .clear-tag .req-ring { left: 4px; width: 18px; height: 18px; margin-top: -9px; background: conic-gradient(#b7814f calc(var(--left) * 360deg), #eee 0); }
 .party-tag:active, .seat-marker:active, .clear-tag:active { transform: translateY(2px); box-shadow: none; }
 @media (max-width: 600px) { .party-tag span { display: none; } .party-tag { padding-left: 27px; } }
+
+/* Pixel food art */
+img.food-art { image-rendering: pixelated; image-rendering: crisp-edges; display: block; }
+.item-art { flex: none; width: 52px; height: 52px; display: grid; place-items: center; background: #fff; border: 2px solid var(--ink); border-radius: 12px; margin-right: 10px; }
+.item:has(.item-art) { align-items: center; }
+
+/* Prep card: dishes with pictures, price levels */
+.greeting { margin: 0 0 4px; font: 700 16px Kalam, cursive; color: var(--coral); }
+.dish-chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; }
+.dish-chip { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 4px; border: 2px solid var(--ink); border-radius: 12px; background: #fff; color: var(--ink); font: 800 11px Nunito, sans-serif; line-height: 1.1; text-align: center; cursor: pointer; }
+.dish-chip.on { background: #fff3a8; box-shadow: 3px 3px 0 var(--ink); }
+.dish-chip small { font-size: 10px; color: var(--bad); }
+.prices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.price { display: flex; flex-direction: column; gap: 1px; padding: 7px 8px; border: 2.5px solid var(--ink); border-radius: 12px; background: #fff; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.price b { font: 700 16px Kalam, cursive; } .price small { font-size: 10.5px; font-weight: 700; line-height: 1.2; }
+.price.on { background: #fff3a8; box-shadow: 3px 3px 0 var(--ink); }
+.chef-info q { font-size: 11px; font-style: italic; color: #6b5a48; quotes: "“" "”"; }
+
+/* Orders: the table's Order button, the dish cooking, the plate waiting at the window */
+.order-tag, .serve-tag { pointer-events: auto; cursor: pointer; font: inherit; color: var(--ink); border: 2.5px solid var(--ink); box-shadow: 0 3px 0 var(--ink); }
+.order-tag { --left: 1; position: relative; padding: 4px 10px 4px 30px; border-radius: 10px; background: #fff; animation: req-in .2s ease-out; }
+.order-tag b { font: 700 15px Kalam, cursive; }
+.order-tag .req-ring { left: 5px; width: 18px; height: 18px; margin-top: -9px; background: conic-gradient(var(--coral) calc(var(--left) * 360deg), #eee 0); }
+.cook-chip { --left: 0; position: relative; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: #fff; border: 2.5px solid var(--ink); pointer-events: none; }
+.cook-chip .req-ring { inset: -6px; left: -6px; top: -6px; width: auto; height: auto; margin: 0; border: 0; z-index: -1; background: conic-gradient(var(--good) calc(var(--left) * 360deg), rgba(255,255,255,.6) 0); }
+.cook-chip img { width: 30px; height: 30px; }
+.serve-tag { --left: 1; position: relative; display: flex; flex-direction: column; align-items: center; padding: 3px 6px 4px; border-radius: 12px; background: #eaf7df; animation: req-in .2s ease-out, bob 1.1s ease-in-out infinite; }
+.serve-tag b { font: 700 13px Kalam, cursive; line-height: 1; } .serve-tag small { font-size: 10px; font-weight: 800; }
+.serve-tag .req-ring { left: auto; right: -8px; top: -8px; margin: 0; width: 16px; height: 16px; background: conic-gradient(var(--coral) calc(var(--left) * 360deg), #eee 0); }
+
+/* Guests talking */
+.speech { max-width: 150px; padding: 4px 9px; border: 2px solid var(--ink); border-radius: 12px 12px 12px 3px; background: #fff; font: 700 13px Kalam, cursive; line-height: 1.1; pointer-events: none; animation: req-in .2s ease-out; }
+
+/* Impatient groups in line */
+.party-tag.restless { background: #fff3a8; }
+.party-tag.angry { background: #ffd6cc; animation: shake .45s ease-in-out infinite; }
+.party-tag.angry b::after { content: " 😠"; font-size: 13px; }
+.party-tag.restless .req-ring { background: conic-gradient(#e8b13a calc(var(--left) * 360deg), #eee 0); }
+.party-tag.angry .req-ring { background: conic-gradient(var(--bad) calc(var(--left) * 360deg), #eee 0); }
+
+/* Mobile first: every tappable thing is at least 44px on touch screens, with no double-tap zoom delay */
+button, [data-action], .party-tag, .seat-marker, .clear-tag, .order-tag, .serve-tag, .req-bubble, .problem-bubble { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+@media (pointer: coarse) {
+  .party-tag, .seat-marker, .clear-tag, .order-tag, .req-bubble { min-height: 44px; min-width: 44px; }
+  .serve-tag { min-width: 52px; min-height: 52px; }
+  .seat-marker { padding: 8px 12px; font-size: 13px; }
+  .btn.small { min-height: 40px; padding: 6px 12px; font-size: 12px; }
+  .chip, .dish-chip, .price, .market { min-height: 44px; }
+  .speeds button, .icon-btn { min-width: 44px; min-height: 44px; }
+}
+@media (max-width: 600px) {
+  .dish-chips { grid-template-columns: repeat(3, 1fr); }
+  .markets, .prices { gap: 5px; }
+  .price small, .market small { font-size: 10px; }
+  .speech { max-width: 120px; font-size: 12px; }
+  .dialog { padding: 18px 14px 16px 26px; max-height: 92vh; }
+  .serve-tag small { display: none; }
+}
+
+/* Settings under the fame card, so the bottom bar fits a phone */
+.hud-side { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.hud-settings { display: flex; gap: 6px; pointer-events: auto; }
+.hud-settings button { width: 40px; height: 40px; border-radius: 12px; border: 2px solid var(--ink); background: var(--paper); display: grid; place-items: center; box-shadow: 0 2px 0 var(--ink); color: var(--ink); }
+.hud-settings button[aria-pressed="true"] { background: #fff3a8; }
+.hud-settings svg { width: 20px; height: 20px; }
+
+/* Order and Clear are compact round buttons with the word underneath */
+.order-tag, .clear-tag { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; padding: 3px 7px 2px; min-width: 44px; border-radius: 14px; }
+.order-tag b, .clear-tag b { font-size: 16px; line-height: 1; }
+.order-tag span, .clear-tag span { font-size: 9.5px; font-weight: 800; line-height: 1.1; }
+.order-tag .req-ring, .clear-tag .req-ring { left: auto; right: -7px; top: -7px; margin: 0; width: 15px; height: 15px; border-width: 1.5px; }
+
+@media (max-width: 600px) {
+  .toast { font-size: 12px; padding: 6px 10px; }
+  .hud-toasts { gap: 5px; }
+  .hb-time .clock { width: 30px; height: 30px; }
+  .clock-time { min-width: 54px; font-size: 13px; }
+}
+@media (max-width: 760px) {
+  .hud-side { flex-direction: row; align-items: stretch; }
+  .hud-settings { flex-direction: column; }
+}

@@ -1,6 +1,6 @@
 import { getDish, type DishId } from "@/features/game-data";
 import { pickOne, type Rng } from "@/lib/rng";
-import type { GameState, Market, Mishap } from "../state/game-state";
+import type { GameState, Market, Mishap, PriceLevel } from "../state/game-state";
 import { capacity, expectedDemand, maxServed } from "./restaurant.domain";
 
 /** The morning plan: how many plates to cook, and which dish to push on the chalkboard. */
@@ -9,7 +9,15 @@ export interface Prep {
   readonly special?: DishId;
   /** Palengke ingredients are fresher and cheaper, but there's only so much each morning. */
   readonly market?: Market;
+  readonly price?: PriceLevel;
 }
+
+/** What each price level does to the bill and to how many people come. */
+export const PRICE_LEVELS: Readonly<Record<PriceLevel, { readonly label: string; readonly bill: number; readonly demand: number; readonly blurb: string }>> = {
+  mura: { label: "Mura", bill: 0.85, demand: 1.15, blurb: "15% cheaper, more people come" },
+  sakto: { label: "Sakto", bill: 1, demand: 1, blurb: "Normal prices" },
+  mahal: { label: "Mahal", bill: 1.2, demand: 0.82, blurb: "20% pricier, fewer people come" },
+};
 
 export const PALENGKE_COST = 0.8;
 export const PALENGKE_TASTE = 0.06;
@@ -33,13 +41,13 @@ export function rollForecast(s: GameState, rng: Rng): void {
 export const weatherFactor = (forecast: Mishap | undefined): number => (forecast?.kind === "typhoon" ? TYPHOON_DEMAND : 1);
 
 /** How many people will probably come tomorrow, before luck. */
-export function expectedTomorrow(s: GameState, special?: DishId): number {
-  return expectedDemand(s) * (isWeekend(s.day + 1) ? WEEKEND_BOOST : 1) * weatherFactor(s.forecast) * (1 + specialBoost(s, special));
+export function expectedTomorrow(s: GameState, special?: DishId, price: PriceLevel = s.priceLevel): number {
+  return PRICE_LEVELS[price].demand * expectedDemand(s) * (isWeekend(s.day + 1) ? WEEKEND_BOOST : 1) * weatherFactor(s.forecast) * (1 + specialBoost(s, special));
 }
 
 /** Plates to cook with a little cushion, never more than the restaurant can actually serve. */
-export const suggestedPlates = (s: GameState, special?: DishId): number =>
-  Math.max(5, Math.round(Math.min(expectedTomorrow(s, special) * 1.08, maxServed(capacity(s)))));
+export const suggestedPlates = (s: GameState, special?: DishId, price: PriceLevel = s.priceLevel): number =>
+  Math.max(5, Math.round(Math.min(expectedTomorrow(s, special, price) * 1.08, maxServed(capacity(s)))));
 
 /** How much a special pulls people in. Running the same one day after day wears it out. */
 export function specialBoost(s: GameState, special: DishId | undefined): number {
@@ -53,7 +61,7 @@ export function autoPrep(s: GameState): Prep {
   const others = s.dishes.filter((d) => d !== s.lastSpecial);
   const special = (others.length ? others : s.dishes).toSorted((a, b) => getDish(b).appeal - getDish(a).appeal)[0];
   const plates = suggestedPlates(s, special);
-  return { special, plates, market: s.marketStock >= plates ? "palengke" : "supplier" };
+  return { special, plates, market: s.marketStock >= plates ? "palengke" : "supplier", price: s.priceLevel };
 }
 
 /** Records the special so tomorrow knows whether it's a repeat. */

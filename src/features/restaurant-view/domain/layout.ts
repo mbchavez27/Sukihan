@@ -1,4 +1,7 @@
-import type { DecorId } from "@/features/restaurant";
+import type { DecorId, StageLevel } from "@/features/restaurant";
+
+/** Free props that come with each kind of place. */
+export type PropKind = "ulam-board" | "a-frame" | "kaldero" | "fan" | "water" | "tricycle" | "bawal";
 
 export interface Spot { readonly x: number; readonly z: number }
 export interface Seat extends Spot { readonly facing: number; readonly table: number }
@@ -25,6 +28,8 @@ export interface Layout {
   readonly streetRight: Spot;
   readonly queue: ReadonlyArray<Spot>;
   readonly decor: Readonly<Record<DecorId, Spot>>;
+  /** Free props that come with the place: the ulam board, kaldero, fan, tricycle and so on. */
+  readonly props: ReadonlyArray<Spot & { readonly kind: PropKind; readonly rot?: number }>;
 }
 
 const SIZES = [
@@ -81,8 +86,45 @@ export function layoutFor(stage: 0 | 1 | 2 | 3): Layout {
       aircon: { x: -width / 2 + 0.2, z: back + kitchenDepth + 0.8 },
       aquarium: { x: width / 2 - 0.5, z: back + kitchenDepth + 1.4 },
       chandelier: { x: -0.3, z: diningTop + (rows - 1) * rowPitch * 0.5 },
+      banderitas: { x: 0, z: (diningTop + front) / 2 },
+      sorbetes: { x: -width / 2 + 0.9, z: front + 1.0 },
+      capiz: { x: 0, z: diningTop + (rows - 1) * rowPitch * 0.5 + 1.4 },
     },
+    props: propsFor(stage, width, back, front, wallZ),
   };
+}
+
+function propsFor(stage: StageLevel, width: number, back: number, front: number, wallZ: number): Layout["props"] {
+  const left = -width / 2, right = width / 2;
+  const street = { kind: "tricycle" as const, x: left + 1.0, z: front + 2.3, rot: Math.PI / 2 };
+  switch (stage) {
+    case 0: return [
+      { kind: "a-frame", x: left + 1.4, z: front + 0.35, rot: 0.2 },
+      { kind: "kaldero", x: right - 0.5, z: back + 1.35 },
+      { kind: "water", x: left + 0.4, z: back + 0.5 },
+      { kind: "bawal", x: right - 0.7, z: back + 0.05 },
+      street,
+    ];
+    case 1: return [
+      { kind: "ulam-board", x: (left + -1.1) / 2, z: wallZ + 0.09 },
+      { kind: "kaldero", x: 1.7, z: wallZ - 0.75 },
+      { kind: "fan", x: right - 0.5, z: wallZ + 0.7, rot: -0.6 },
+      { kind: "water", x: left + 0.4, z: wallZ + 0.4 },
+      { kind: "bawal", x: left + 0.06, z: front - 2.2, rot: Math.PI / 2 },
+      street,
+    ];
+    case 2: return [
+      { kind: "ulam-board", x: (left + -1.1) / 2, z: wallZ + 0.09 },
+      { kind: "kaldero", x: 1.7, z: wallZ - 0.75 },
+      { kind: "fan", x: left + 0.45, z: front - 1.5, rot: 0.6 },
+      { kind: "water", x: left + 0.4, z: wallZ + 0.4 },
+      street,
+    ];
+    case 3: return [
+      { kind: "ulam-board", x: (left + -1.1) / 2, z: wallZ + 0.09 },
+      { kind: "kaldero", x: 1.7, z: wallZ - 0.75 },
+    ];
+  }
 }
 
 const fourSeats = (t: Spot, table: number): Seat[] => [

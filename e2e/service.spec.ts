@@ -27,7 +27,7 @@ test("the kitchen sheet lets you give a chef a day off", async ({ page }) => {
   await expect(page.locator(".toast", { hasText: "gets tomorrow off" })).toBeVisible();
 });
 
-test("you can seat a waiting group at a free table", async ({ page }) => {
+test("you seat a group, take their order and serve the food", async ({ page }) => {
   test.slow();
   await page.clock.install();
   await page.goto("/");
@@ -37,7 +37,7 @@ test("you can seat a waiting group at a free table", async ({ page }) => {
   await page.getByRole("button", { name: "Open at 10 AM" }).click();
   const group = page.getByRole("button", { name: /^Party of \d waiting/ }).first();
   // A new stall is quiet, so step the clock until the first group walks up.
-  for (let i = 0; i < 20 && !(await group.isVisible()); i++) await page.clock.runFor(500);
+  for (let i = 0; i < 60 && !(await group.isVisible()); i++) await page.clock.runFor(200);
   await page.getByRole("button", { name: "Pause" }).click();
   // Tags and markers bob and can sit under other bubbles, so the click goes straight to the button.
   await group.dispatchEvent("click");
@@ -45,4 +45,14 @@ test("you can seat a waiting group at a free table", async ({ page }) => {
   await expect(seat).toBeVisible();
   await seat.dispatchEvent("click");
   await expect(page.getByRole("button", { name: /^Seat them at table/ })).toHaveCount(0);
+
+  // They sit, you take the order, the kitchen cooks, you carry the plate out.
+  await page.getByRole("button", { name: "Play" }).click();
+  const order = page.getByRole("button", { name: /^Take the order/ }).first();
+  for (let i = 0; i < 60 && !(await order.isVisible()); i++) await page.clock.runFor(200);
+  await order.dispatchEvent("click");
+  const serve = page.getByRole("button", { name: /^Serve .* to table/ }).first();
+  for (let i = 0; i < 80 && !(await serve.isVisible()); i++) await page.clock.runFor(200);
+  await serve.dispatchEvent("click");
+  await expect(page.getByRole("button", { name: /^Serve .* to table/ })).toHaveCount(0);
 });

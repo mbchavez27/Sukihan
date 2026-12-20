@@ -4,10 +4,11 @@ import { Hud, inspectionCard, requestBubble, summaryCard, type View } from "@/fe
 import { MapScene } from "@/features/map-view";
 import {
   ALL_CITIES, REQUEST_INFO, actOneComplete, addNews, autoPrep, claimGoals, claimTrophies, closeDay, createGame, franchiseUnlocked, lossOf, parseSave, planDay,
-  planRequests, rollForecast, settleRequests, topProblem, addHosting,
+  planRequests, rollForecast, settleRequests, topProblem, addHosting, workingStoves,
   type CommandResult, type DayResult, type GameState, type Prep, type ServiceRequest, type Speed,
 } from "@/features/restaurant";
-import { RestaurantScene, type CrowdPlan } from "@/features/restaurant-view";
+import { RestaurantScene, type CrowdPlan, type HostEvent } from "@/features/restaurant-view";
+import { REQUEST_LINES, pick } from "@/features/dialogue";
 import { mathRng, type Rng } from "@/lib/rng";
 import { Sound } from "@/lib/sound";
 import { readJson, writeJson } from "@/lib/storage";
@@ -22,14 +23,10 @@ const TRACKS_OPEN = `<h2>Two trophy tracks are open!</h2>
   <p><b>Franchise:</b> tap <b>Map</b> and open branches across the Philippines. They send money home every day.</p>
   <p>Do both to become the <b>Pambansang Kainan</b>.</p>`;
 
-const HANDLED: Readonly<Record<ServiceRequest["kind"], string>> = {
-  complaint: "Sorry said, halo-halo on the house. They stayed.", spill: "Mopped up. No one slipped.", tip: "Salamat po! Tip pocketed.",
-  "order-up": "Plates out while they're hot.", fire: "Fire out! Kitchen saved.", vip: "The VIP loved the welcome.",
-};
-const MISSED: Readonly<Record<ServiceRequest["kind"], string>> = {
-  complaint: "Ignored complaint. They walked out without paying.", spill: "Nobody mopped. The floor's a mess.", tip: "The happy guest left without tipping.",
-  "order-up": "Plates went cold at the window.", fire: "The fire spread! Repairs needed.", vip: "The VIP felt snubbed.",
-};
+const WALKOUT_LINES = [
+  "A group got tired of waiting and left.", "Ang haba ng pila! Some guests gave up.", "Hungry guests walked out of the line.",
+  "Too slow at the door. They went next door.",
+] as const;
 
 /** Marks that the "two tracks are open" card was shown. */
 const TRACKS_SEEN = "tracks-open-seen";
@@ -54,6 +51,7 @@ export class GameController {
   private live = new Map<number, { left: number; el: HTMLElement }>();
   private handled = new Set<number>();
   private missed = new Set<number>();
+  private lastWalkoutToast = 0;
 
   constructor(worldRoot: HTMLElement, hudRoot: HTMLElement, private readonly rng: Rng = mathRng) {
     this.worldRoot = worldRoot;
@@ -66,6 +64,7 @@ export class GameController {
       setView: (view) => this.setView(view),
       focusCity: (id) => this.map?.focusCity(id),
       setMuted: (muted) => { if (this.state) this.state.muted = muted; this.sound.setMuted(muted); this.hud.render(true, this.paidToday); },
+      setPixelArt: (on) => { if (this.state) this.state.pixelArt = on; this.scene.setPixelArt(on); this.hud.render(true, this.paidToday); this.save(); },
       requestNewGame: () => this.confirmNewGame(),
       onDialogChange: (open) => { this.dialogOpen = open; },
       dayRunning: () => !!this.today,
@@ -92,6 +91,7 @@ export class GameController {
     this.state = s;
     if (s.marketStock === 0) rollForecast(s, this.rng);
     this.sound.setMuted(s.muted);
+    this.scene.setPixelArt(s.pixelArt);
     this.claimGoals(s, false);
     this.scene.sync(s);
     this.hud.setProblem(topProblem(s, s.history.at(-1)));
@@ -160,7 +160,11 @@ export class GameController {
       happyChance: Math.min(0.95, Math.max(0.1, (day.ratingAfter - 1.5) / 3)),
       dayLength: DAY_SECONDS,
       // Cleaners get to dirty tables sooner; you're always fastest.
-      staffClearAfter: 12 / (1 + s.cleaners * 0.6 + s.servers * 0.2),
+      staffClearAfter: (DAY_SECONDS / 15) / (1 + s.cleaners * 0.6 + s.servers * 0.2),
+      menu: s.dishes,
+      special: day.special,
+      // More stoves, better gear and rested chefs cook each table's order faster.
+      cookSeconds: (DAY_SECONDS / 180) * Math.max(3, 13 - workingStoves(s) * 1.6 - s.gearLevel * 1.2),
       inspector: day.inspection ? { pleased: day.inspection.passed } : undefined,
     };
     if (day.inspection) this.hud.toast("A mysterious guest in a trench coat just walked in…", "good");
@@ -327,8 +331,14 @@ export class GameController {
     }
   }
 
-  private onHost(e: "select" | "seat" | "clear" | "wrong"): void {
-    this.sound.play(e === "wrong" ? "fail" : e === "clear" ? "coin" : e === "seat" ? "buy" : "tap");
+  private onHost(e: HostEvent): void {
+    const sounds: Record<HostEvent, Parameters<Sound["play"]>[0]> = { select: "tap", seat: "buy", order: "tap", ready: "tap", serve: "buy", clear: "coin", wrong: "fail", walkout: "grumble" };
+    this.sound.play(sounds[e]);
+    // One walkout toast at a time is enough; the summary has the total.
+    if (e === "walkout" && performance.now() - this.lastWalkoutToast > 8000) {
+      this.lastWalkoutToast = performance.now();
+      this.hud.toast(pick("walkout", WALKOUT_LINES));
+    }
   }
 
   private handleRequest(id: number): void {
@@ -338,7 +348,7 @@ export class GameController {
     this.live.delete(id);
     this.scene.removeRequest(id);
     this.sound.play(r.kind === "tip" || r.kind === "vip" ? "coin" : "buy");
-    this.hud.toast(HANDLED[r.kind], "good");
+    this.hud.toast(pick(`handled-${r.kind}`, REQUEST_LINES.handled[r.kind]), "good");
   }
 
   private missRequest(id: number, loud: boolean): void {
@@ -347,7 +357,7 @@ export class GameController {
     this.scene.removeRequest(id);
     if (!r) return;
     this.missed.add(id);
-    if (loud) { this.hud.toast(MISSED[r.kind]); this.sound.play("fail"); }
+    if (loud) { this.hud.toast(pick(`missed-${r.kind}`, REQUEST_LINES.missed[r.kind])); this.sound.play("fail"); }
   }
 
   private save(): void {

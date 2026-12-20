@@ -49,6 +49,7 @@ export interface DayResult {
   readonly wasted: number;
   readonly special?: DishId;
   readonly market: Market;
+  readonly price: PriceLevel;
   /** Chefs who had this day off, and why. */
   readonly chefsOff: ReadonlyArray<{ readonly id: number; readonly off: "rest" | "train" }>;
   /** What the manager did during service; added when the day closes. */
@@ -66,6 +67,9 @@ export interface Chef {
   /** Set for tomorrow: resting or at cooking class. */
   readonly off?: "rest" | "train";
 }
+
+/** Menu prices for the day: cheap pulls people in, pricey earns more per plate. */
+export type PriceLevel = "mura" | "sakto" | "mahal";
 
 /** Where the morning's ingredients come from. */
 export type Market = "supplier" | "palengke";
@@ -87,6 +91,8 @@ export interface ServiceReport {
   readonly seatedByYou: number;
   readonly seatedByStaff: number;
   readonly clearedByYou: number;
+  readonly orderedByYou: number;
+  readonly servedByYou: number;
 }
 
 /** Things that go wrong on their own. A typhoon keeps people home; a dirty kitchen gets fined. Fines are included in `profit`. */
@@ -159,6 +165,10 @@ export interface GameState {
   /** Skip the morning prep card and use the suggested plan. */
   autoPrep: boolean;
   chefs: Chef[];
+  /** Chunky pixel-art rendering (a look setting, saved with the game). */
+  pixelArt: boolean;
+  /** Today's prices; remembered for tomorrow's prep card. */
+  priceLevel: PriceLevel;
   /** Plates' worth of fresh ingredients the palengke has tomorrow morning. */
   marketStock: number;
 }
@@ -171,7 +181,7 @@ export const MAX_NEWS = 40;
 export const TRACK_DEFAULTS = {
   premiumIngredients: false, sommelier: false, spoons: 0, inspector: { status: "idle" as const, cooldownUntil: 0 },
   franchises: [] as Franchise[], brandHappiness: 3.5, trainingLevel: 0, trophies: [] as string[], muted: false,
-  debtDays: 0, lowStarDays: 0, specialStreak: 0, autoPrep: false, chefs: [], marketStock: 0,
+  debtDays: 0, lowStarDays: 0, specialStreak: 0, autoPrep: false, chefs: [], marketStock: 0, priceLevel: "sakto" as PriceLevel, pixelArt: true,
 };
 
 export function createGame(brand: string): GameState {

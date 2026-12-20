@@ -39,7 +39,7 @@ A day runs **10 AM to 10 PM**, about three minutes at normal speed (2-3× with F
 
 1. **Morning prep:** pick today's special (repeating it bores regulars). Buy ingredients at the **palengke** (fresh, 20% cheaper, limited stock) or the **supplier** (always enough, pricier). Then decide how many plates to cook. Too few and you sell out; too many and the food is wasted. The forecast warns you about typhoons.
 2. **Service:** customers come in a lunch rush and a dinner rush. Bubbles pop up over the restaurant (complaints, spills, plates waiting at the window, kitchen fires, VIPs, happy guests with tips). Tap them before the ring runs out.
-3. **Host stand (Diner Dash style):** guests arrive in groups of 1–4 and wait at the door with a patience ring. Tap a group, then tap a table that fits (every third table is a two-top). After they eat, their dishes stay until you tap **Clear**. If you don't, staff seat and clear for you, just slower. Doing it yourself earns tips and stars. The bookkeeping lives in `features/restaurant-view/domain/host-stand.ts`.
+3. **Floor (Diner Dash style):** guests arrive in groups of 1–4 and wait at the door with a patience ring that turns yellow, then red. Too slow and they storm off without paying; a line of 8 scares newcomers away. Tap a group, then tap a table that fits (every third table is a two-top). Tap **Order** at the table; when the kitchen is done, the dish waits at the window, so tap **Serve**. After they eat, their dishes stay until you tap **Clear**. If you don't, staff seat and clear for you, just slower. Doing it yourself earns tips and stars. The bookkeeping lives in `features/restaurant-view/domain/host-stand.ts`.
 4. **Kitchen:** each stove after your own comes with a named chef. Busy days tire them out, and exhausted chefs cook slowly and badly. Give them a day off, or send them to cooking class for a permanent skill boost.
 
 Rules live in `features/restaurant/domain/` (`prep`, `requests`, `chefs`). End-to-end tests build with `VITE_DAY_SECONDS=20` so a whole day fits in a test.
@@ -99,3 +99,11 @@ e2e/                                 # Playwright journeys (+ a late-game save f
 - **Dish:** add it to `DISHES` in `game-data/domain/dishes.ts` (price, cost, appeal, recipe cost, fame, smallest stage).
 - **Decor:** add it to `DECOR` in `restaurant/domain/decor.ts`, give it a model in `restaurant-view/models/decor.ts` and a spot in `layout.ts`.
 - **Goal:** add it to `GOALS` in `restaurant/domain/goals.domain.ts`. Goals run in order.
+
+## Look and feel
+
+- **Pixel food art:** every dish is a 16×16 sprite (`features/food-art/sprites.ts`), shown on plates, in orders, in the Shop menu and in the morning prep card.
+- **Pixel mode:** the 3D scene renders at a third (half on phones) of the screen resolution and scales up without smoothing. Toggle it with the grid button under the fame card.
+- **Carinderia props:** ulam chalkboard (lists your menu), rice kaldero, stand fan, condiment trays (patis, toyo, suka, calamansi), banig placemats, a parked tricycle and the "Bawal ang mangutang" sign. Buyable extras: banderitas, sorbetes cart, capiz lamps.
+- **Dialogue:** guests and chefs talk in Taglish (`features/dialogue/lines.ts`), with several lines per moment and no repeats back to back.
+- **Mobile first:** every tappable thing is at least 44px on touch screens, and e2e tests run on a Pixel 7 profile as well as desktop.

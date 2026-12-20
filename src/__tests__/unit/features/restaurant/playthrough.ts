@@ -61,7 +61,7 @@ export function playBot(days: number, seed = 7, handleRate = 0.75): BotRun {
     const day = planDay(s, rng, autoPrep(s));
     const requests = planRequests(s, day, rng);
     const parties = Math.round(day.served / 2.4), byYou = Math.round(parties * handleRate);
-    const hosting = { seatedByYou: byYou, seatedByStaff: parties - byYou, clearedByYou: Math.round(byYou * 0.8) };
+    const hosting = { seatedByYou: byYou, seatedByStaff: parties - byYou, clearedByYou: Math.round(byYou * 0.8), orderedByYou: byYou, servedByYou: Math.round(byYou * 0.9) };
     closeDay(s, day, 0, addHosting(settleRequests(s, day, requests, autoHandle(requests, handleRate, rng)), hosting, day));
     rollForecast(s, rng);
     claimGoals(s);

@@ -83,26 +83,37 @@ export function settleRequests(s: GameState, day: DayResult, requests: ReadonlyA
     }
   }
   const count = requests.filter((r) => handled.has(r.id)).length;
-  return { handled: count, missed: requests.length - count, tips, comps, repairs, walkouts, refunds: walkouts * day.avgBill, stars, fame, cleanliness, seatedByYou: 0, seatedByStaff: 0, clearedByYou: 0 };
+  return { handled: count, missed: requests.length - count, tips, comps, repairs, walkouts, refunds: walkouts * day.avgBill, stars, fame, cleanliness, seatedByYou: 0, seatedByStaff: 0, clearedByYou: 0, orderedByYou: 0, servedByYou: 0 };
 }
 
 export interface Hosting {
   readonly seatedByYou: number;
   readonly seatedByStaff: number;
   readonly clearedByYou: number;
+  readonly orderedByYou: number;
+  readonly servedByYou: number;
+  /** Guests who gave up on a slow or too-long line; they don't pay and they grumble. */
+  readonly walkedOut?: number;
 }
 
 /**
- * Diner Dash at the host stand. Seating people yourself is faster than waiting for staff, so guests are
- * happier and tip; clearing tables yourself keeps the place tidy. Leaving it all to staff costs a little.
+ * Diner Dash on the floor. Seating people, taking their orders and serving the plates yourself is faster than
+ * waiting for staff, so guests are happier and tip; clearing tables yourself keeps the place tidy.
+ * Leaving it all to staff costs a few stars.
  */
 export function addHosting(r: ServiceReport, h: Hosting, day: DayResult): ServiceReport {
+  const { walkedOut = 0, ...floor } = h;
+  const angry = walkedOut > 0
+    ? { walkouts: r.walkouts + walkedOut, refunds: r.refunds + walkedOut * day.avgBill, stars: r.stars - Math.min(0.2, walkedOut * 0.012), fame: r.fame - Math.min(10, walkedOut * 0.3) }
+    : {};
+  r = { ...r, ...angry };
   const parties = h.seatedByYou + h.seatedByStaff;
-  if (parties === 0) return { ...r, ...h };
-  const share = h.seatedByYou / parties;
+  if (parties === 0) return { ...r, ...floor };
+  // Seating, taking orders and serving: the share of that floor work you did yourself.
+  const share = (h.seatedByYou + h.orderedByYou + h.servedByYou) / (parties * 3);
   return {
-    ...r, ...h,
-    tips: r.tips + Math.round(h.seatedByYou * day.avgBill * 0.12),
+    ...r, ...floor,
+    tips: r.tips + Math.round((h.seatedByYou * 0.06 + h.orderedByYou * 0.03 + h.servedByYou * 0.05) * day.avgBill),
     stars: r.stars + 0.05 * (share - 0.4),
     cleanliness: r.cleanliness + Math.min(0.1, h.clearedByYou * 0.004),
   };

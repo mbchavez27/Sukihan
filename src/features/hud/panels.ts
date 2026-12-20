@@ -1,4 +1,7 @@
 import { serviceLines } from "./manager";
+import { foodImg } from "@/features/food-art";
+import { say } from "@/features/dialogue";
+import { isDishId } from "@/features/game-data";
 import { CITIES, getCity, marketSize, type CityId } from "@/features/game-data";
 import {
   ALL_CITIES, GOALS, MAX_SPOONS, MAX_TRAINING, REGION_UNLOCKS, SHOP_TABS, SPOON_GUIDE, branchRoyalty, currentGoal, franchiseCost, franchiseStatus,
@@ -30,8 +33,10 @@ function itemCard(s: GameState, item: ShopItem, highlight: boolean): string {
   const note = item.status === "available" && short > 0 ? `<small class="warn">Need ${peso(short)} more</small>` : item.lockedReason && item.status !== "owned" ? `<small>${esc(item.lockedReason)}</small>` : "";
   const daily = item.dailyCost > 0 && item.status === "available" ? ` · ${signedPeso(-item.dailyCost)}/day` : "";
   const letGo = item.canLetGo ? `<button class="link-btn" data-action="let-go" data-role="${item.key}">Let one go</button>` : "";
+  const dish = item.key.startsWith("dish:") ? item.key.slice(5) : undefined;
+  const art = dish && isDishId(dish) ? `<span class="item-art">${foodImg(dish, 48)}</span>` : "";
   return `<div class="item ${item.status} ${highlight ? "highlight" : ""}" id="item-${item.key.replace(":", "-")}">
-    <div class="grow"><b>${esc(item.name)}${item.count ? ` <span class="count">${item.count}</span>` : ""}</b><small>${esc(item.effect)}${daily}</small>${note}${letGo}</div>
+    ${art}<div class="grow"><b>${esc(item.name)}${item.count ? ` <span class="count">${item.count}</span>` : ""}</b><small>${esc(item.effect)}${daily}</small>${note}${letGo}</div>
     ${action}</div>`;
 }
 
@@ -134,7 +139,7 @@ export function summaryCard(r: DayResult, problem: Problem | undefined): string 
       <div class="ledger total"><span>Profit</span><b class="${r.profit < 0 ? "bad" : "money"}">${signedPeso(r.profit)}</b></div>
       <div class="deltas"><span>${stars(r.ratingAfter)} ${r.ratingAfter.toFixed(1)} <em class="${starsDelta >= 0 ? "money" : "bad"}">${starsDelta >= 0 ? "▲" : "▼"}${Math.abs(starsDelta).toFixed(1)}</em></span>
         <span class="fame-inline">${icon("fame")} ${Math.round(r.fameAfter)} fame <em class="${fameDelta >= 0 ? "money" : "bad"}">${fameDelta >= 0 ? "▲" : "▼"}${Math.abs(Math.round(fameDelta))}</em></span></div>
-      ${problem ? `<p class="tip ${problem.good ? "good" : ""}"><b>${problem.good ? "Good news:" : "Tip:"}</b> ${esc(problem.tip)}</p>` : '<p class="tip"><b>Nice!</b> Customers were happy today.</p>'}
+      ${problem ? `<p class="tip ${problem.good ? "good" : ""}"><b>${problem.good ? "Good news:" : "Tip:"}</b> ${esc(problem.tip)}</p>` : `<p class="tip"><b>Nice!</b> ${esc(say("niceDay"))}</p>`}
     </div>`;
 }
 

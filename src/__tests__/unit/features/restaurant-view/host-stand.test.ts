@@ -35,7 +35,7 @@ describe("HostStand", () => {
     const h = new HostStand([4, 4]);
     h.seat(1, 2, 0, "you"); h.seat(2, 2, 1, "staff");
     h.leave(0, 0); h.clear(0, "you");
-    expect(h.stats).toEqual({ seatedByYou: 1, seatedByStaff: 1, clearedByYou: 1 });
+    expect(h.stats).toMatchObject({ seatedByYou: 1, seatedByStaff: 1, clearedByYou: 1 });
     h.reset();
     expect(h.stats.seatedByYou).toBe(0);
     expect(h.tables.every((t) => t.kind === "free")).toBe(true);

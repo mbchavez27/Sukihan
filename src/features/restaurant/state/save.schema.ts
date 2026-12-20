@@ -19,11 +19,11 @@ const dayResult = z.object({
   royalties: z.number().default(0),
   inspection: z.object({ spoon: z.number().int().min(1).max(3), passed: z.boolean(), reason: z.string().optional() }).optional(),
   mishap: mishap.optional(),
-  prepared: count.default(0), soldOut: count.default(0), wasted: count.default(0), special: dishId.optional(), market: z.enum(["supplier", "palengke"]).default("supplier"), chefsOff: z.array(z.object({ id: count, off: z.enum(["rest", "train"]) })).default([]),
+  prepared: count.default(0), soldOut: count.default(0), wasted: count.default(0), special: dishId.optional(), market: z.enum(["supplier", "palengke"]).default("supplier"), price: z.enum(["mura", "sakto", "mahal"]).default("sakto"), chefsOff: z.array(z.object({ id: count, off: z.enum(["rest", "train"]) })).default([]),
   service: z.object({
     handled: count, missed: count, tips: z.number(), comps: z.number(), repairs: z.number(), walkouts: count, refunds: z.number(),
     stars: z.number(), fame: z.number(), cleanliness: z.number(),
-    seatedByYou: count.default(0), seatedByStaff: count.default(0), clearedByYou: count.default(0),
+    seatedByYou: count.default(0), seatedByStaff: count.default(0), clearedByYou: count.default(0), orderedByYou: count.default(0), servedByYou: count.default(0),
   }).optional(),
 });
 
@@ -49,6 +49,8 @@ const v4Schema = v3Schema.extend({
   forecast: mishap.optional(), lastSpecial: dishId.optional(), specialStreak: count.default(0), autoPrep: z.boolean().default(false),
   chefs: z.array(z.object({ id: count, name: z.string().max(40), skill: z.number().int().min(1).max(3), energy: unit, off: z.enum(["rest", "train"]).optional() })).default([]),
   marketStock: count.default(0),
+  priceLevel: z.enum(["mura", "sakto", "mahal"]).default("sakto"),
+  pixelArt: z.boolean().default(true),
 });
 
 /**

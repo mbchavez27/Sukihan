@@ -23,6 +23,7 @@ export interface HudHost {
   readonly setView: (view: View) => void;
   readonly focusCity: (id: CityId) => void;
   readonly setMuted: (muted: boolean) => void;
+  readonly setPixelArt: (on: boolean) => void;
   readonly requestNewGame: () => void;
   readonly onDialogChange: (open: boolean) => void;
   /** True while customers are in; chef changes then start tomorrow. */
@@ -52,13 +53,13 @@ export class Hud {
   private interacting = false;
   private lastNews?: NewsItem;
   private readonly root: HTMLElement;
-  private readonly el: Record<"brand" | "stars" | "place" | "goal" | "fame" | "cash" | "today" | "clock" | "speeds" | "panel" | "toasts" | "chika" | "actions" | "mute" | "time", HTMLElement>;
+  private readonly el: Record<"brand" | "stars" | "place" | "goal" | "fame" | "cash" | "today" | "clock" | "speeds" | "panel" | "toasts" | "chika" | "actions" | "mute" | "time" | "pixel", HTMLElement>;
 
   constructor(root: HTMLElement, private readonly host: HudHost) {
     this.root = root;
     root.innerHTML = skeleton();
     const q = (sel: string) => { const n = root.querySelector<HTMLElement>(sel); if (!n) throw new Error(`HUD element missing: ${sel}`); return n; };
-    this.el = { brand: q("#hud-brand"), stars: q("#hud-stars"), place: q("#hud-place"), goal: q("#hud-goal"), fame: q("#hud-fame"), cash: q("#hud-cash"), today: q("#hud-today"), clock: q("#hud-clock-arc"), speeds: q("#hud-speeds"), panel: q("#hud-panel"), toasts: q("#hud-toasts"), chika: q("#hud-chika"), actions: q("#hud-actions"), mute: q("#hud-mute"), time: q("#hud-time") };
+    this.el = { brand: q("#hud-brand"), stars: q("#hud-stars"), place: q("#hud-place"), goal: q("#hud-goal"), fame: q("#hud-fame"), cash: q("#hud-cash"), today: q("#hud-today"), clock: q("#hud-clock-arc"), speeds: q("#hud-speeds"), panel: q("#hud-panel"), toasts: q("#hud-toasts"), chika: q("#hud-chika"), actions: q("#hud-actions"), mute: q("#hud-mute"), time: q("#hud-time"), pixel: q("#hud-pixel") };
     this.dialog = new Dialog(root, (open) => host.onDialogChange(open));
     this.bubble = document.createElement("button");
     this.bubble.className = "problem-bubble";
@@ -103,7 +104,8 @@ export class Hud {
     t.className = `toast ${tone}`;
     t.textContent = text;
     this.el.toasts.prepend(t);
-    while (this.el.toasts.children.length > 3) this.el.toasts.lastElementChild?.remove();
+    const max = innerWidth < 600 ? 2 : 3;
+    while (this.el.toasts.children.length > max) this.el.toasts.lastElementChild?.remove();
     setTimeout(() => t.remove(), 3000);
   }
 
@@ -120,6 +122,7 @@ export class Hud {
     this.el.cash.classList.toggle("bad", s.cash < 0);
     this.el.mute.setAttribute("aria-pressed", String(s.muted));
     this.el.mute.innerHTML = icon(s.muted ? "muted" : "sound");
+    this.el.pixel.setAttribute("aria-pressed", String(s.pixelArt));
     this.renderGoal(s);
     this.renderChika(s);
     this.renderActions(s);
@@ -274,6 +277,7 @@ export class Hud {
       case "city": { const c = d.city; if (c && isCityId(c)) { this.host.focusCity(c); this.setSheet({ kind: "city", city: c }); } return; }
       case "speed": { const sp = Number(d.speed); if (sp === 0 || sp === 1 || sp === 3) this.host.setSpeed(sp); return; }
       case "mute": { const s = this.host.state(); if (s) this.host.setMuted(!s.muted); return; }
+      case "pixel": { const s = this.host.state(); if (s) this.host.setPixelArt(!s.pixelArt); return; }
       case "new-game": return this.host.requestNewGame();
     }
   }
@@ -285,7 +289,8 @@ function skeleton(): string {
   <div class="hud-top">
     <div class="hud-card brand-card"><b id="hud-brand"></b><div id="hud-stars" class="stars-row"></div><small id="hud-place"></small></div>
     <div class="hud-card goal-card" id="hud-goal" aria-live="polite"></div>
-    <div class="hud-card fame-card" title="Fame: how many people know you">${icon("fame")}<b id="hud-fame"></b><small>fame</small></div>
+    <div class="hud-side"><div class="hud-card fame-card" title="Fame: how many people know you">${icon("fame")}<b id="hud-fame"></b><small>fame</small></div>
+      <div class="hud-settings"><button id="hud-pixel" data-action="pixel" aria-label="Pixel art look">${icon("pixel")}</button><button id="hud-mute" data-action="mute" aria-label="Sound on or off"></button></div></div>
   </div>
   <button class="chika" id="hud-chika" data-action="sheet" data-sheet="news" aria-live="polite" aria-label="Latest chika. Tap for all news"></button>
   <div class="hud-toasts" id="hud-toasts" aria-live="assertive"></div>
@@ -294,6 +299,6 @@ function skeleton(): string {
     <div class="hb-money"><b id="hud-cash"></b><small id="hud-today"></small></div>
     <nav class="hb-actions" id="hud-actions" aria-label="Main"></nav>
     <div class="hb-time"><svg class="clock" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="15.9" pathLength="100" class="clock-bg"/><circle id="hud-clock-arc" cx="18" cy="18" r="15.9" pathLength="100" class="clock-arc"/></svg><b class="clock-time" id="hud-time">10:00 AM</b>
-      <div class="speeds" id="hud-speeds">${speeds}<button id="hud-mute" data-action="mute" aria-label="Sound on or off"></button></div></div>
+      <div class="speeds" id="hud-speeds">${speeds}</div></div>
   </div>`;
 }

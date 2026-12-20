@@ -95,3 +95,16 @@ describe("a day off booked during service", () => {
     expect(s.chefs[0]).toMatchObject({ off: undefined, energy: 1 });
   });
 });
+
+describe("price level", () => {
+  it("trades bill size against how many people come, and is remembered", () => {
+    const s = createGame("T");
+    s.fame = 60;
+    const cheap = planDay(s, seededRng(12), { plates: 999, price: "mura" });
+    const pricey = planDay(s, seededRng(12), { plates: 999, price: "mahal" });
+    expect(cheap.demand).toBeGreaterThan(pricey.demand);
+    expect(pricey.avgBill).toBeGreaterThan(cheap.avgBill);
+    closeDay(s, pricey);
+    expect(s.priceLevel).toBe("mahal");
+  });
+});

@@ -2,7 +2,7 @@ import { clamp } from "@/lib/format";
 import { between, type Rng } from "@/lib/rng";
 import { MAX_HISTORY, addNews, type DayResult, type GameState, type Mishap, type ServiceReport } from "../state/game-state";
 import { endShift } from "./chefs.domain";
-import { PALENGKE_COST, PALENGKE_TASTE, WEEKEND_BOOST, autoPrep, platesAvailable, isWeekend, rememberSpecial, specialBoost, weatherFactor, type Prep } from "./prep.domain";
+import { PRICE_LEVELS, PALENGKE_COST, PALENGKE_TASTE, WEEKEND_BOOST, autoPrep, platesAvailable, isWeekend, rememberSpecial, specialBoost, weatherFactor, type Prep } from "./prep.domain";
 import { serviceMoney } from "./requests.domain";
 import { mishapNews, trackStrikes } from "./losing.domain";
 import { nextBrandHappiness, totalRoyalties } from "./franchise.domain";
@@ -39,7 +39,9 @@ export function planDay(s: GameState, rng: Rng, prep: Prep = autoPrep(s)): DayRe
   const mishap = rollMishap(s, rng);
   const fine = mishap?.kind === "health-fine" ? mishap.fine : 0;
   const boost = specialBoost(s, prep.special);
-  const demand = Math.max(1, Math.round(expectedDemand(s) * (isWeekend(day) ? WEEKEND_BOOST : 1) * weatherFactor(mishap) * (1 + boost) * between(rng, 0.9, 1.1)));
+  const price = prep.price ?? s.priceLevel;
+  const level = PRICE_LEVELS[price];
+  const demand = Math.max(1, Math.round(expectedDemand(s) * (isWeekend(day) ? WEEKEND_BOOST : 1) * weatherFactor(mishap) * (1 + boost) * level.demand * between(rng, 0.9, 1.1)));
   const cap = capacity(s);
   const canServe = Math.min(demand, maxServed(cap));
   const market = prep.market === "palengke" && s.marketStock > 0 ? "palengke" : "supplier";
@@ -49,7 +51,7 @@ export function planDay(s: GameState, rng: Rng, prep: Prep = autoPrep(s)): DayRe
   const base = moodFor(s, served, demand);
   // A good special makes the food feel better; selling out disappoints people even more than a line.
   const mood = { ...base, taste: clamp(base.taste + boost * 0.5 + (market === "palengke" ? PALENGKE_TASTE : 0), 0, 1), waiting: clamp(base.waiting - (soldOut / Math.max(1, demand)) * 0.5, 0, 1) };
-  const avgBill = averageBill(s);
+  const avgBill = Math.round(averageBill(s) * level.bill);
   const revenue = served * avgBill;
   const ingredients = Math.round(prepared * menuAverages(s).cost * (market === "palengke" ? PALENGKE_COST : 1));
   const wages = dailyWages(s);
@@ -60,7 +62,7 @@ export function planDay(s: GameState, rng: Rng, prep: Prep = autoPrep(s)): DayRe
   const royalties = totalRoyalties(s);
   return {
     day, demand, served, lost: demand - served, limit: canServe < demand ? tightestLimit(cap) : "none", avgBill,
-    prepared, soldOut, wasted: prepared - served, market,
+    prepared, soldOut, wasted: prepared - served, market, price,
     chefsOff: s.chefs.flatMap((c) => (c.off ? [{ id: c.id, off: c.off }] : [])), special: prep.special && s.dishes.includes(prep.special) ? prep.special : undefined,
     revenue, ingredients, wages, rent, royalties, profit: revenue + royalties - ingredients - wages - rent - fine, mood,
     ratingBefore: s.rating, ratingAfter, fameBefore: s.fame, fameAfter, cleanlinessAfter,
@@ -89,6 +91,7 @@ export function closeDay(s: GameState, planned: DayResult, alreadyCredited = 0, 
   s.history = [...s.history, r].slice(-MAX_HISTORY);
   s.forecast = undefined;
   rememberSpecial(s, r.special);
+  s.priceLevel = r.price;
   endShift(s, r.served / Math.max(1, capacity(s).kitchen), r.chefsOff);
   applyInspection(s, r);
   const news = mishapNews(r);

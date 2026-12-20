@@ -1,8 +1,8 @@
 import * as THREE from "three";
 import type { Seat, Spot, TableKind } from "../domain/layout";
+import { createBanig, createCondiments } from "./carinderia";
 import { PALETTE, box, cyl, mat, part, sphere } from "./kit";
 
-const FOOD = [PALETTE.adobo, PALETTE.pancit, PALETTE.greens, PALETTE.sinigang, PALETTE.lechon, PALETTE.tomato] as const;
 
 function chair(kind: Exclude<TableKind, "booth">, facing: number): THREE.Group {
   const c = new THREE.Group();
@@ -25,7 +25,9 @@ function chair(kind: Exclude<TableKind, "booth">, facing: number): THREE.Group {
  * A dining table with its chairs or booth, plus one hidden plate per seat.
  * Plates are indexed like `seats` and shown while someone eats there.
  */
-export function createTable(kind: TableKind, t: Spot, seats: ReadonlyArray<Seat>, seed: number): { group: THREE.Group; plates: THREE.Object3D[] } {
+const FOOD_QUAD = new THREE.PlaneGeometry(0.3, 0.3);
+
+export function createTable(kind: TableKind, t: Spot, seats: ReadonlyArray<Seat>, _seed: number): { group: THREE.Group; plates: THREE.Object3D[] } {
   const g = new THREE.Group();
   const plates: THREE.Object3D[] = [];
   if (kind === "booth") {
@@ -41,19 +43,30 @@ export function createTable(kind: TableKind, t: Spot, seats: ReadonlyArray<Seat>
     part(g, box(0.82, 0.05, 0.82), top, 0, 0.72, 0);
     if (kind === "plastic") part(g, box(0.84, 0.01, 0.84), mat("#f3e3c4"), 0, 0.75, 0);
     for (const [x, z] of [[-0.35, -0.35], [0.35, -0.35], [-0.35, 0.35], [0.35, 0.35]] as const) part(g, cyl(0.03, 0.03, 0.7, 5), mat(kind === "plastic" ? PALETTE.plasticRed : PALETTE.darkWood), x, 0.35, z);
-    if (kind === "plastic") {
-      part(g, cyl(0.04, 0.04, 0.12, 6), mat("#7a3a24"), 0.15, 0.81, -0.15);
-      part(g, cyl(0.035, 0.035, 0.1, 6), mat("#e8d8a8"), 0.25, 0.8, -0.1);
-    }
   }
-  seats.forEach((s, i) => {
+  // Every table gets the condiment tray; carinderia tables get woven banig mats at each seat.
+  const tray = createCondiments();
+  tray.position.set(0, kind === "booth" ? 0.76 : 0.76, 0);
+  tray.rotation.y = (_seed % 4) * (Math.PI / 2);
+  g.add(tray);
+  seats.forEach((s) => {
     if (kind !== "booth") { const c = chair(kind, s.facing); c.position.set(s.x - t.x, 0, s.z - t.z); g.add(c); }
     const plate = new THREE.Group();
     part(plate, cyl(0.13, 0.1, 0.025, 12), mat(PALETTE.white), 0, 0, 0);
-    part(plate, sphere(0.07, 6), mat(FOOD[(seed + i) % FOOD.length] ?? PALETTE.adobo), 0, 0.03, 0).scale.set(1, 0.45, 1);
-    part(plate, sphere(0.05, 6), mat(PALETTE.rice), 0.06, 0.03, 0.03).scale.set(1, 0.7, 1);
+    // The food is a flat pixel-art sprite on the plate; the crowd swaps in the dish each guest ordered.
+    const food = new THREE.Mesh(FOOD_QUAD, new THREE.MeshBasicMaterial({ transparent: true, alphaTest: 0.5, toneMapped: false }));
+    food.rotation.x = -Math.PI / 2;
+    food.position.y = 0.016;
+    plate.add(food);
+    plate.userData.food = food;
     const inward = 0.55;
     plate.position.set((s.x - t.x) * inward, 0.77, (s.z - t.z) * inward);
+    if (kind !== "booth") {
+      const mat = createBanig();
+      mat.position.set(plate.position.x, 0.758, plate.position.z);
+      mat.rotation.z = s.facing;
+      g.add(mat);
+    }
     plate.visible = false;
     g.add(plate);
     plates.push(plate);

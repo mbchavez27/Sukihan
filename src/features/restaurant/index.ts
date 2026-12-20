@@ -16,4 +16,4 @@ export { BRANCH_QUIT_HAPPINESS, STAR_FLOOR, STRIKES_TO_LOSE, daysLeft, lossOf, t
 export { autoPrep, expectedTomorrow, rollForecast, specialBoost, suggestedPlates, type Prep } from "./domain/prep.domain";
 export { REQUEST_INFO, addHosting, type Hosting, autoHandle, planRequests, rushTime, serviceMoney, settleRequests, type RequestInfo, type RequestKind, type ServiceRequest } from "./domain/requests.domain";
 export { MAX_SKILL, TIRED, callBack, chefClassCost, isTired, onDuty, restChef, syncChefs, trainChef, workingStoves } from "./domain/chefs.domain";
-export { PALENGKE_COST, PALENGKE_TASTE, platesAvailable } from "./domain/prep.domain";
+export { PALENGKE_COST, PALENGKE_TASTE, PRICE_LEVELS, platesAvailable } from "./domain/prep.domain";

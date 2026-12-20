@@ -1,3 +1,4 @@
+import { createBanderitas, createCapizLamp, createSorbetesCart } from "./carinderia";
 import * as THREE from "three";
 import type { DecorId } from "@/features/restaurant";
 import { PALETTE, box, cyl, mat, part, sphere } from "./kit";
@@ -115,6 +116,29 @@ export function createDecor(id: Exclude<DecorId, "signboard">, room: { width: nu
       const c = chandelier();
       c.position.y = 2.7;
       g.add(c);
+      return g;
+    }
+    case "banderitas": {
+      // Several strings criss-crossing over the dining room.
+      for (let i = 0; i < 3; i++) {
+        const b = createBanderitas(room.width - 0.4);
+        b.position.set(0, 2.45 - (i % 2) * 0.08, (i - 1) * room.depth * 0.22);
+        g.add(b);
+      }
+      return g;
+    }
+    case "sorbetes": {
+      const c = createSorbetesCart();
+      c.rotation.y = 0.3;
+      g.add(c);
+      return g;
+    }
+    case "capiz": {
+      [-1, 0, 1].forEach((k) => {
+        const l = createCapizLamp();
+        l.position.set(k * room.width * 0.28, 2.45, 0);
+        g.add(l);
+      });
       return g;
     }
   }

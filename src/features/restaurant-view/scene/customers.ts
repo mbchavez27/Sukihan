@@ -2,6 +2,10 @@ import * as THREE from "three";
 import { CSS2DObject } from "three/examples/jsm/renderers/CSS2DRenderer.js";
 import { between, pickOne, pickWeighted, type Rng } from "@/lib/rng";
 import { rushTime } from "@/features/restaurant";
+import { getDish, type DishId } from "@/features/game-data";
+import { foodImg } from "@/features/food-art";
+import { say, type LineKind } from "@/features/dialogue";
+import { setPlateFood } from "../models/food";
 import { HostStand, type HostStats, type Who } from "../domain/host-stand";
 import { tableSeats, type Layout, type Seat } from "../domain/layout";
 import { createPerson, sit } from "../models/people";
@@ -20,14 +24,21 @@ export interface CrowdPlan {
   readonly staffClearAfter: number;
   /** A Golden Spoon inspector eats here today; `pleased` decides their face on the way out. */
   readonly inspector?: { readonly pleased: boolean };
+  /** What's on the menu today; the special gets ordered more. */
+  readonly menu: ReadonlyArray<DishId>;
+  readonly special?: DishId;
+  /** Game seconds the kitchen needs for one table's order. */
+  readonly cookSeconds: number;
 }
 
 export interface Payment { readonly amount: number; readonly at: THREE.Vector3; readonly happy: boolean; readonly inspector: boolean }
 
 /** Host-stand moments the controller turns into sounds. */
-export type HostEvent = "select" | "seat" | "clear" | "wrong";
+export type HostEvent = "select" | "seat" | "clear" | "wrong" | "order" | "serve" | "ready" | "walkout";
 
-type Phase = "arriving" | "queued" | "to-seat" | "eating" | "leaving";
+/** queued → to-seat → ordering → cooking → ready (plate at the window) → eating → leaving. */
+type Phase = "arriving" | "queued" | "to-seat" | "ordering" | "cooking" | "ready" | "eating" | "leaving";
+const AT_TABLE: ReadonlyArray<Phase> = ["to-seat", "ordering", "cooking", "ready", "eating"];
 
 interface Party {
   readonly id: number;
@@ -42,14 +53,30 @@ interface Party {
   timer: number;
   waited: number;
   tag?: { obj: CSS2DObject; el: HTMLButtonElement };
+  /** The table's bubble: "Order", then the dish cooking. */
+  tableTag?: { obj: CSS2DObject; el: HTMLElement };
+  /** The plate waiting at the kitchen window. */
+  serveTag?: { obj: CSS2DObject; el: HTMLButtonElement };
+  dish?: DishId;
   emote?: THREE.Sprite;
 }
 
 const WALK_SPEED = 3.2;
 const GIVE_UP_AFTER = 2.5;
 const EMOTE_SECONDS = 1.6;
+/** All the timers below are game seconds in a normal 180-second day; shorter test days scale them down. */
+const NORMAL_DAY = 180;
 /** Game seconds a party waits at the door before a server seats them for you. */
 export const STAFF_SEAT_AFTER = 7;
+/** Game seconds before a server takes an order, or carries out a ready plate, for you. */
+export const STAFF_ORDER_AFTER = 6;
+export const STAFF_SERVE_AFTER = 5;
+/** Game seconds a group will stand in line before storming off. */
+export const PATIENCE = 20;
+/** Groups that see this many already waiting don't bother joining the line. */
+export const MAX_LINE = 8;
+const MAX_SPEECH = 3;
+const SPEECH_SECONDS = 2.6;
 /** Waiting parties that show a tappable tag; the rest of the line waits its turn. */
 const VISIBLE_TAGS = 4;
 /** [weight, size]: mostly pairs, some solo diners and barkadas of four. */
@@ -110,6 +137,7 @@ export class CustomerFlow {
   private plan?: CrowdPlan;
   private seed = 0;
   private nextId = 0;
+  private speech: Array<{ obj: CSS2DObject; life: number }> = [];
 
   constructor(private readonly parent: THREE.Group, private readonly rng: Rng, private readonly onHost: (e: HostEvent) => void = () => {}) {
     parent.add(this.markers);
@@ -117,9 +145,12 @@ export class CustomerFlow {
 
   get hostStats(): HostStats { return this.host.stats; }
 
+  /** Scales a timer written for a normal day to today's day length. */
+  private t(seconds: number): number { return seconds * ((this.plan?.dayLength ?? NORMAL_DAY) / NORMAL_DAY); }
+
   /** Seats indexes with someone sitting (or walking) to them; servers and requests aim here. */
   get busySeats(): ReadonlyArray<number> {
-    return this.parties.flatMap((p) => (p.table !== undefined && (p.phase === "eating" || p.phase === "to-seat") ? this.seatsAt(p.table).slice(0, p.members.length) : []));
+    return this.parties.flatMap((p) => (p.table !== undefined && AT_TABLE.includes(p.phase) ? this.seatsAt(p.table).slice(0, p.members.length) : []));
   }
 
   /** Seats and plates for the current tables. On a move to a new place, everyone inside goes home. */
@@ -168,8 +199,9 @@ export class CustomerFlow {
     let total = 0;
     for (const p of this.parties) {
       if (p.lost || p.phase === "leaving") continue;
-      if (p.phase === "eating" || p.phase === "to-seat") total += this.bill(p);
-      this.sendHome(p, p.phase === "eating");
+      const seated = AT_TABLE.includes(p.phase);
+      if (seated) total += this.bill(p);
+      this.sendHome(p, seated);
     }
     this.select(undefined);
     this.arrivals = [];
@@ -194,8 +226,25 @@ export class CustomerFlow {
           p.waited += dt;
           if (p.lost) { if (p.waited > GIVE_UP_AFTER) { this.showEmote(p, false); this.sendHome(p, false); } break; }
           this.updatePatience(p);
+          if (p.waited >= this.t(PATIENCE)) { this.stormOff(p); break; }
           // First in line gets seated by staff once they've waited long enough.
-          if (p.waited >= STAFF_SEAT_AFTER && this.firstWaiting() === p) this.seatAt(p, this.host.bestTable(p.members.length), "staff");
+          if (p.waited >= this.t(STAFF_SEAT_AFTER) && this.firstWaiting() === p) this.seatAt(p, this.host.bestTable(p.members.length), "staff");
+          else if (p.waited > this.t(STAFF_SEAT_AFTER) * 1.6 && p.waited - dt <= this.t(STAFF_SEAT_AFTER) * 1.6) this.speak(p, "waitingLong", 0.6);
+          break;
+        case "ordering":
+          p.waited += dt;
+          this.ring(p.tableTag?.el, 1 - p.waited / this.t(STAFF_ORDER_AFTER));
+          if (p.waited >= this.t(STAFF_ORDER_AFTER)) this.takeOrder(p, "staff");
+          break;
+        case "cooking":
+          p.timer -= dt;
+          this.ring(p.tableTag?.el, 1 - p.timer / this.plan.cookSeconds);
+          if (p.timer <= 0) this.plateUp(p);
+          break;
+        case "ready":
+          p.waited += dt;
+          this.ring(p.serveTag?.el, 1 - p.waited / this.t(STAFF_SERVE_AFTER));
+          if (p.waited >= this.t(STAFF_SERVE_AFTER)) this.serve(p, "staff");
           break;
         case "eating":
           p.timer -= dt;
@@ -203,6 +252,7 @@ export class CustomerFlow {
           if (p.timer <= 0) {
             payments.push({ amount: this.bill(p), at: p.members[0]?.position.clone() ?? v(0, 0), happy: p.happy, inspector: p.inspector });
             this.showEmote(p, p.happy);
+            this.speak(p, p.happy ? "leaveHappy" : "leaveAngry", 0.45);
             if (p.table !== undefined) { this.host.leave(p.table, this.clock); this.addClearTag(p.table); }
             this.sendHome(p, true);
           }
@@ -211,6 +261,8 @@ export class CustomerFlow {
       this.tickEmote(p, dt);
     }
     for (const table of this.host.dueForStaff(this.clock, this.plan.staffClearAfter)) this.clearTable(table, "staff");
+    this.lineUpPlates();
+    this.tickSpeech(dt);
     this.updateClearRings();
     this.parties = this.parties.filter((p) => {
       if (p.phase !== "leaving" || p.paths.some((path) => path.length)) return true;
@@ -233,6 +285,7 @@ export class CustomerFlow {
     if (!p || p.phase !== "queued") return;
     if (!this.seatAt(p, table, "you")) { this.onHost("wrong"); return; }
     this.onHost("seat");
+    this.speak(p, "seatedFast", 0.5);
   }
 
   private select(p: Party | undefined): void {
@@ -317,15 +370,29 @@ export class CustomerFlow {
     p.tag = undefined;
   }
 
+  /** The ring drains over the group's whole patience; the tag turns yellow, then red and angry. */
   private updatePatience(p: Party): void {
-    const left = Math.max(0, 1 - p.waited / STAFF_SEAT_AFTER);
-    p.tag?.el.style.setProperty("--left", left.toFixed(3));
-    p.tag?.el.classList.toggle("no-table", this.host.bestTable(p.members.length) < 0);
+    const left = Math.max(0, 1 - p.waited / this.t(PATIENCE));
+    const el = p.tag?.el;
+    if (!el) return;
+    el.style.setProperty("--left", left.toFixed(3));
+    el.classList.toggle("no-table", this.host.bestTable(p.members.length) < 0);
+    el.classList.toggle("restless", left < 0.6 && left >= 0.3);
+    el.classList.toggle("angry", left < 0.3);
+  }
+
+  /** Waited too long: they leave angry and don't pay. */
+  private stormOff(p: Party): void {
+    this.host.walkout(p.members.length);
+    this.showEmote(p, false);
+    this.speak(p, "leaveAngry", 1);
+    this.onHost("walkout");
+    this.sendHome(p, false);
   }
 
   private addClearTag(table: number): void {
     if (this.clearTags.has(table)) return;
-    const tag = button("clear-tag", `<i class="req-ring" aria-hidden="true"></i><b>Clear</b>`, `Clear table ${table + 1}`, () => this.clearTable(table, "you"));
+    const tag = button("clear-tag", `<i class="req-ring" aria-hidden="true"></i><b aria-hidden="true">🧽</b><span>Clear</span>`, `Clear table ${table + 1}`, () => this.clearTable(table, "you"));
     tag.obj.position.copy(this.tableCentre(table)).setY(1.3);
     this.markers.add(tag.obj);
     this.clearTags.set(table, tag);
@@ -369,6 +436,13 @@ export class CustomerFlow {
 
   private arrive(p: Party): void {
     if (p.phase === "arriving") {
+      // A line that's already too long scares new groups off.
+      if (!p.lost && this.parties.filter((x) => x.phase === "queued" && !x.lost).length >= MAX_LINE) {
+        this.host.walkout(p.members.length);
+        this.showEmote(p, false);
+        this.sendHome(p, false);
+        return;
+      }
       p.phase = "queued";
       p.waited = 0;
       if (!p.lost) this.addTag(p);
@@ -379,10 +453,114 @@ export class CustomerFlow {
         sit(m).position.set(seat.x, 0, seat.z);
         m.rotation.y = seat.facing;
       });
-      p.phase = "eating";
-      p.timer = this.plan.dayLength * (p.inspector ? 0.3 : between(this.rng, 0.1, 0.16));
-      this.syncPlates();
+      p.phase = "ordering";
+      p.waited = 0;
+      this.setTableTag(p, button("order-tag", `<i class="req-ring" aria-hidden="true"></i><b aria-hidden="true">📝</b><span>Order</span>`, `Take the order at table ${p.table + 1}`, () => this.takeOrder(p, "you")).el);
     }
+  }
+
+  // ---------- orders ----------
+
+  private takeOrder(p: Party, by: Who): void {
+    if (p.phase !== "ordering" || !this.plan) return;
+    const menu = this.plan.menu.length ? this.plan.menu : (["adobo"] as const);
+    // The special is three times as likely to be ordered.
+    const special = this.plan.special;
+    const pool = special && menu.includes(special) ? [...menu, special, special] : menu;
+    p.dish = pickOne(this.rng, pool);
+    this.host.record("order", by);
+    p.phase = "cooking";
+    p.timer = this.plan.cookSeconds;
+    const chip = document.createElement("div");
+    chip.className = "cook-chip";
+    chip.innerHTML = `<i class="req-ring" aria-hidden="true"></i>${foodImg(p.dish, 32)}`;
+    chip.setAttribute("aria-label", `Cooking ${getDish(p.dish).name}`);
+    this.setTableTag(p, chip);
+    if (by === "you") { this.onHost("order"); this.speak(p, "order", 1, { dish: getDish(p.dish).name }); }
+  }
+
+  /** The food is ready: a plate waits at the kitchen window until someone carries it out. */
+  private plateUp(p: Party): void {
+    if (!p.dish || p.table === undefined) return;
+    p.phase = "ready";
+    p.waited = 0;
+    this.removeTableTag(p);
+    const table = p.table;
+    const tag = button("serve-tag", `<i class="req-ring" aria-hidden="true"></i>${foodImg(p.dish, 32)}<b>Serve</b><small>T${table + 1}</small>`, `Serve ${getDish(p.dish).name} to table ${table + 1}`, () => this.serve(p, "you"));
+    this.markers.add(tag.obj);
+    p.serveTag = tag;
+    this.onHost("ready");
+  }
+
+  private serve(p: Party, by: Who): void {
+    if (p.phase !== "ready" || p.table === undefined || !this.plan) return;
+    p.serveTag?.obj.removeFromParent();
+    p.serveTag = undefined;
+    this.host.record("serve", by);
+    for (const i of this.seatsAt(p.table).slice(0, p.members.length)) setPlateFood(this.plates[i], p.dish ?? "adobo");
+    p.phase = "eating";
+    p.timer = this.plan.dayLength * (p.inspector ? 0.3 : between(this.rng, 0.08, 0.13));
+    this.syncPlates();
+    if (by === "you") { this.onHost("serve"); this.speak(p, "served", 0.7); }
+  }
+
+  /** Ready plates line up along the kitchen window, oldest first. */
+  private lineUpPlates(): void {
+    const pass = this.layout?.pass;
+    if (!pass) return;
+    let k = 0;
+    for (const p of this.parties) {
+      if (p.phase !== "ready" || !p.serveTag) continue;
+      p.serveTag.obj.position.set(pass.x - 0.9 + (k % 4) * 0.62, 1.6 + Math.floor(k / 4) * 0.55, pass.z + 0.1);
+      k++;
+    }
+  }
+
+  /** Pins one bubble over the party's table (the Order button, then the cooking dish). */
+  private setTableTag(p: Party, el: HTMLElement): void {
+    this.removeTableTag(p);
+    const wrap = el.parentElement ?? document.createElement("div");
+    if (!el.parentElement) wrap.append(el);
+    const obj = new CSS2DObject(wrap);
+    obj.position.copy(this.tableCentre(p.table ?? 0)).setY(1.35);
+    this.markers.add(obj);
+    p.tableTag = { obj, el };
+  }
+
+  private removeTableTag(p: Party): void {
+    p.tableTag?.obj.removeFromParent();
+    p.tableTag = undefined;
+  }
+
+  private ring(el: HTMLElement | undefined, left: number): void {
+    el?.style.setProperty("--left", Math.max(0, Math.min(1, left)).toFixed(3));
+  }
+
+  // ---------- speech ----------
+
+  /** A short speech bubble over the party; `chance` keeps the room from getting too chatty. */
+  private speak(p: Party, kind: LineKind, chance: number, vars: Readonly<Record<string, string>> = {}): void {
+    const leader = p.members[0];
+    if (!leader || this.speech.length >= MAX_SPEECH || this.rng() > chance) return;
+    const el = document.createElement("div");
+    el.className = "speech";
+    el.textContent = say(kind, vars, this.rng);
+    const wrap = document.createElement("div");
+    wrap.append(el);
+    const obj = new CSS2DObject(wrap);
+    obj.position.copy(leader.position).setY(2.3);
+    this.markers.add(obj);
+    this.speech.push({ obj, life: SPEECH_SECONDS });
+  }
+
+  private tickSpeech(dt: number): void {
+    this.speech = this.speech.filter((s) => {
+      s.life -= dt;
+      s.obj.position.y += dt * 0.15;
+      if (s.life > 0) return true;
+      s.obj.removeFromParent();
+      return false;
+    });
   }
 
   /**
@@ -392,8 +570,8 @@ export class CustomerFlow {
   private stand(p: Party, spot: number): void {
     const first = this.layout?.queue[0];
     if (!first) return;
-    const perRow = 6, row = Math.floor(spot / perRow) % 2, col = spot % perRow;
-    const x = first.x - col * 0.85, z = first.z + row * 1.0;
+    const perRow = 4, row = Math.floor(spot / perRow) % 2, col = spot % perRow;
+    const x = first.x - col * 0.95, z = first.z + row * 1.05;
     if (p.tag) p.tag.obj.visible = spot < VISIBLE_TAGS;
     p.members.forEach((m, i) => {
       m.position.lerp(v(x - (i % 2) * 0.28, z + Math.floor(i / 2) * 0.3 + (i % 2) * 0.08), 0.12);
@@ -408,6 +586,9 @@ export class CustomerFlow {
     if (p.phase === "eating" && p.table !== undefined && this.host.tables[p.table]?.kind === "taken") this.host.release(p.table);
     if (this.selected === p) this.select(undefined);
     this.removeTag(p);
+    this.removeTableTag(p);
+    p.serveTag?.obj.removeFromParent();
+    p.serveTag = undefined;
     p.table = undefined;
     p.phase = "leaving";
     p.members.forEach((m) => { m.position.y = 0; });

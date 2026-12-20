@@ -104,12 +104,25 @@ describe("host stand", () => {
     const s = createGame("T");
     const day = planDay(s, seededRng(11));
     const base = settleRequests(s, day, [], new Set());
-    const hands = addHosting(base, { seatedByYou: 8, seatedByStaff: 2, clearedByYou: 6 }, day);
-    const idle = addHosting(base, { seatedByYou: 0, seatedByStaff: 10, clearedByYou: 0 }, day);
+    const hands = addHosting(base, { seatedByYou: 8, seatedByStaff: 2, clearedByYou: 6, orderedByYou: 8, servedByYou: 7 }, day);
+    const idle = addHosting(base, { seatedByYou: 0, seatedByStaff: 10, clearedByYou: 0, orderedByYou: 0, servedByYou: 0 }, day);
     expect(hands.stars).toBeGreaterThan(0);
     expect(idle.stars).toBeLessThan(0);
     expect(hands.tips).toBeGreaterThan(idle.tips);
     expect(hands.cleanliness).toBeGreaterThan(idle.cleanliness);
+  });
+});
+
+describe("a line that's too slow", () => {
+  it("costs the money of everyone who walked out, and some stars", () => {
+    const s = createGame("T");
+    const day = planDay(s, seededRng(13));
+    const base = settleRequests(s, day, [], new Set());
+    const floor = { seatedByYou: 5, seatedByStaff: 5, clearedByYou: 0, orderedByYou: 5, servedByYou: 5 };
+    const calm = addHosting(base, floor, day), angry = addHosting(base, { ...floor, walkedOut: 6 }, day);
+    expect(angry.walkouts).toBe(6);
+    expect(angry.refunds).toBe(6 * day.avgBill);
+    expect(angry.stars).toBeLessThan(calm.stars);
   });
 });
 
