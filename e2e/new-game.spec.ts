@@ -12,6 +12,7 @@ test("a new company starts with one carinderia and can open the Expand panel", a
 });
 
 test("the calendar runs while playing and stops when paused", async ({ page }) => {
+  test.slow(); // WebGL under software rendering makes fake-clock frames expensive in CI.
   await page.clock.install();
   await page.goto("/");
   await page.getByRole("button", { name: "Open for business" }).click();

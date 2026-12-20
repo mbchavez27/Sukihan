@@ -1,3 +1,9 @@
+// Fonts are bundled so the game works offline and without third-party requests.
+import "@fontsource/kalam/latin-400.css";
+import "@fontsource/kalam/latin-700.css";
+import "@fontsource/nunito/latin-600.css";
+import "@fontsource/nunito/latin-700.css";
+import "@fontsource/nunito/latin-800.css";
 import "./styles/hud.css";
 import { GameController } from "./app/game-controller";
 

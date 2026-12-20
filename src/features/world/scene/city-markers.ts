@@ -6,8 +6,8 @@ import { LAND_HEIGHT, toWorld } from "./projection";
 
 const BUILDING_HEIGHT: Readonly<Record<FormatId, number>> = { eatery: 0.7, kiosk: 0.55, diner: 1.2, cloud: 0.9, fine: 1.9 };
 const RAMPS: Readonly<Record<InfoView, readonly [string, string]>> = {
-  default: ["#d6e2ec", "#ffc93c"],
-  awareness: ["#5c6f82", "#ffc93c"],
+  default: ["#fbf3e2", "#e2704f"],
+  awareness: ["#d8d2c4", "#e2704f"],
   wealth: ["#3a6ea5", "#62e08a"],
   competition: ["#62e08a", "#ff5f5f"],
   profit: ["#ff5f5f", "#62e08a"],
@@ -33,7 +33,7 @@ export class CityMarkers {
   readonly hitTargets: THREE.Object3D[] = [];
   private readonly markers = new Map<CityId, Marker>();
   private readonly formatMaterials = new Map<FormatId, THREE.MeshStandardMaterial>();
-  private readonly roof = new THREE.MeshStandardMaterial({ color: "#f4f1ea", flatShading: true });
+  private readonly walls = new THREE.MeshStandardMaterial({ color: "#fbf3e2", flatShading: true, emissive: "#ffd27a", emissiveIntensity: 0 });
   private readonly selector: THREE.Mesh;
   private selected?: CityId;
 
@@ -47,9 +47,9 @@ export class CityMarkers {
       const root = new THREE.Group();
       root.position.set(x, LAND_HEIGHT + 0.15, z);
       const radius = 0.4 + Math.sqrt(city.population) / 85;
-      const plate = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius * 1.1, 0.14, 6), new THREE.MeshStandardMaterial({ color: "#d6e2ec", flatShading: true }));
+      const plate = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius * 1.1, 0.14, 6), new THREE.MeshStandardMaterial({ color: "#fbf3e2", flatShading: true }));
       plate.receiveShadow = true;
-      const ring = new THREE.Mesh(new THREE.RingGeometry(radius * 1.25, radius * 1.6, 32), new THREE.MeshBasicMaterial({ color: "#ffc93c", transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
+      const ring = new THREE.Mesh(new THREE.RingGeometry(radius * 1.25, radius * 1.6, 32), new THREE.MeshBasicMaterial({ color: "#fff1c9", transparent: true, opacity: 0, depthWrite: false }));
       ring.rotation.x = -Math.PI / 2;
       ring.position.y = 0.09;
       const halo = new THREE.Mesh(new THREE.CircleGeometry(1.6 + Math.sqrt(city.population) / 18, 40), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.6, depthWrite: false }));
@@ -74,7 +74,7 @@ export class CityMarkers {
       this.group.add(root);
       this.markers.set(city.id, { root, plate, ring, halo, buildings, label, labelObject, population: city.population, key: "", awareness: 0 });
     }
-    this.selector = new THREE.Mesh(new THREE.ConeGeometry(0.45, 0.9, 4), new THREE.MeshStandardMaterial({ color: "#4cb3ff", emissive: "#4cb3ff", emissiveIntensity: 0.6 }));
+    this.selector = new THREE.Mesh(new THREE.ConeGeometry(0.45, 0.9, 4), new THREE.MeshStandardMaterial({ color: "#e2704f", emissive: "#e2704f", emissiveIntensity: 0.4, flatShading: true }));
     this.selector.rotation.x = Math.PI;
     this.selector.visible = false;
     this.group.add(this.selector);
@@ -112,7 +112,8 @@ export class CityMarkers {
       const show = owned || m.population >= (cameraDistance > 90 ? 900 : cameraDistance > 55 ? 300 : 0) || this.selected !== undefined && m === this.markers.get(this.selected);
       m.labelObject.visible = show;
     }
-    for (const mat of this.formatMaterials.values()) mat.emissiveIntensity = night * 0.55;
+    for (const mat of this.formatMaterials.values()) mat.emissiveIntensity = night * 0.35;
+    this.walls.emissiveIntensity = night * 0.6;
     if (this.selector.visible) this.selector.position.y = LAND_HEIGHT + 3.2 + Math.sin(time * 3) * 0.25;
     this.selector.rotation.y = time;
   }
@@ -124,22 +125,31 @@ export class CityMarkers {
   private rebuildBuildings(m: Marker, c: CityView): void {
     m.buildings.clear();
     c.formats.slice(0, 14).forEach((format, i) => {
+      const roofMaterial = this.formatMaterials.get(format);
+      if (!roofMaterial) return;
       const h = BUILDING_HEIGHT[format] * (1 + 0.15 * Math.floor(i / 5));
       const w = format === "fine" ? 0.62 : 0.5;
-      const material = this.formatMaterials.get(format);
-      if (!material) return;
-      const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, w), material);
+      const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, w * 0.85), this.walls);
       body.position.y = h / 2;
-      body.castShadow = true;
-      const cap = new THREE.Mesh(new THREE.BoxGeometry(w * 1.12, 0.06, w * 1.12), this.roof);
-      cap.position.y = h + 0.03;
-      const tower = new THREE.Group();
-      tower.add(body, cap);
+      body.castShadow = body.receiveShadow = true;
+      // Towers get a flat coloured cap; everything else a little pitched roof.
+      const tall = format === "fine" || format === "diner";
+      const roof = tall
+        ? new THREE.Mesh(new THREE.BoxGeometry(w * 1.1, 0.12, w * 0.95), roofMaterial)
+        : new THREE.Mesh(new THREE.ConeGeometry(w * 0.82, w * 0.55, 4), roofMaterial);
+      roof.position.y = tall ? h + 0.06 : h + w * 0.27;
+      if (!tall) roof.rotation.y = Math.PI / 4;
+      roof.castShadow = true;
+      const awning = new THREE.Mesh(new THREE.BoxGeometry(w * 0.9, 0.04, 0.14), roofMaterial);
+      awning.position.set(0, Math.min(h * 0.45, 0.35), w * 0.48);
+      const house = new THREE.Group();
+      house.add(body, roof, awning);
       const angle = i * 2.4, dist = i === 0 ? 0 : 0.45 + 0.22 * Math.sqrt(i);
-      tower.position.set(Math.cos(angle) * dist, 0, Math.sin(angle) * dist);
-      tower.scale.setScalar(0.01);
-      tower.userData.grow = 0;
-      m.buildings.add(tower);
+      house.position.set(Math.cos(angle) * dist, 0, Math.sin(angle) * dist);
+      house.rotation.y = -angle;
+      house.scale.setScalar(0.01);
+      house.userData.grow = 0;
+      m.buildings.add(house);
     });
   }
 

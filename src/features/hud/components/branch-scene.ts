@@ -17,10 +17,10 @@ export function drawBranchScene(canvas: HTMLCanvasElement, b: Branch, timeMs: nu
   const f = FORMATS[b.format], y = b.yesterday;
   const dot = (x: number, yy: number, color: string, r = 5) => { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, yy, r, 0, Math.PI * 2); ctx.fill(); };
 
-  for (let i = 0; i < w / 20; i++) for (let j = 0; j < h / 20; j++) { ctx.fillStyle = (i + j) % 2 ? "#243649" : "#1f3042"; ctx.fillRect(i * 20, j * 20, 20, 20); }
-  ctx.fillStyle = "#3a5068"; ctx.fillRect(0, 0, w, 36);
-  ctx.fillStyle = "#7d93ab"; ctx.fillRect(0, 34, w, 4);
-  for (let i = 0; i < 5; i++) { ctx.fillStyle = "#26384b"; ctx.fillRect(12 + (i * (w - 24)) / 5, 6, (w - 24) / 5 - 8, 14); }
+  for (let i = 0; i < w / 20; i++) for (let j = 0; j < h / 20; j++) { ctx.fillStyle = (i + j) % 2 ? "#efe3c8" : "#e6d6b4"; ctx.fillRect(i * 20, j * 20, 20, 20); }
+  ctx.fillStyle = "#c9b9a0"; ctx.fillRect(0, 0, w, 36);
+  ctx.fillStyle = "#2b2622"; ctx.fillRect(0, 34, w, 3);
+  for (let i = 0; i < 5; i++) { ctx.fillStyle = "#8d7f6e"; ctx.fillRect(12 + (i * (w - 24)) / 5, 6, (w - 24) / 5 - 8, 14); }
   for (let i = 0; i < b.cooks; i++) {
     const x = 20 + ((i + 0.5) / b.cooks) * (w - 40) + Math.sin(timeMs / 400 + i) * 8;
     dot(x, 26, "#ff9f43"); ctx.fillStyle = "#fff"; ctx.fillRect(x - 4, 17, 8, 4);
@@ -34,7 +34,7 @@ export function drawBranchScene(canvas: HTMLCanvasElement, b: Branch, timeMs: nu
     if (isDeliveryOnly(f)) for (let i = 0; i < 3; i++) {
       const x = ((timeMs / 12 + (i * w) / 3) % (w + 40)) - 20;
       ctx.fillStyle = "#38d6c0"; ctx.fillRect(x, h - 24, 22, 10); dot(x + 4, h - 12, "#111", 4); dot(x + 18, h - 12, "#111", 4);
-    } else for (let i = 0; i < b.servers; i++) dot(w * 0.2 + (i * w * 0.6) / Math.max(1, b.servers), 46, "#4cb3ff");
+    } else for (let i = 0; i < b.servers; i++) dot(w * 0.2 + (i * w * 0.6) / Math.max(1, b.servers), 46, "#5aa9d6");
   } else {
     const tables = Math.ceil(seatCount(b) / 4), cols = Math.max(1, Math.ceil(Math.sqrt((tables * w) / (h - 50)))), rows = Math.ceil(tables / cols);
     const cw = w / cols, ch = (h - 50) / rows;
@@ -50,9 +50,9 @@ export function drawBranchScene(canvas: HTMLCanvasElement, b: Branch, timeMs: nu
     for (let i = 0; i < b.servers; i++) {
       const target = centre(Math.floor(hash(i, Math.floor(timeMs / 2500)) * tables));
       const phase = (timeMs % 2500) / 2500, k = phase < 0.5 ? phase * 2 : 2 - phase * 2;
-      dot(w / 2 + (target.x - w / 2) * k, 40 + (target.y - 40) * k, "#4cb3ff", 4.5);
+      dot(w / 2 + (target.x - w / 2) * k, 40 + (target.y - 40) * k, "#5aa9d6", 4.5);
     }
   }
-  for (let i = 0; i < b.cleaners; i++) dot(w * hash(i, Math.floor(timeMs / 6000)) * 0.9 + 10 + Math.sin(timeMs / 500 + i) * 10, h - 14, "#62e08a", 4);
+  for (let i = 0; i < b.cleaners; i++) dot(w * hash(i, Math.floor(timeMs / 6000)) * 0.9 + 10 + Math.sin(timeMs / 500 + i) * 10, h - 14, "#4f9d57", 4);
   if (b.cleanliness < 0.5) for (let i = 0; i < Math.round((0.5 - b.cleanliness) * 40); i++) { ctx.fillStyle = "#6b5233"; ctx.fillRect(hash(i, 1) * w, 44 + hash(i, 2) * (h - 50), 3, 3); }
 }

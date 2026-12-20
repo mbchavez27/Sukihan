@@ -26,8 +26,8 @@ export class World {
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(40, 1, 0.5, 600);
   private readonly controls: OrbitControls;
-  private readonly sun = new THREE.DirectionalLight("#fff4dc", 2.2);
-  private readonly hemi = new THREE.HemisphereLight("#bfe3ff", "#2b4a3a", 1.1);
+  private readonly sun = new THREE.DirectionalLight("#fff1d6", 2.4);
+  private readonly hemi = new THREE.HemisphereLight("#fff6e0", "#7a8f5c", 1.3);
   private readonly ocean = createOcean();
   private readonly markers: CityMarkers;
   private readonly routes = new SupplyRoutes();
@@ -45,12 +45,13 @@ export class World {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.1;
     this.renderer.domElement.className = "world-canvas";
     this.labels.domElement.className = "world-labels";
     container.append(this.renderer.domElement, this.labels.domElement);
 
-    this.scene.background = new THREE.Color("#8fc8ea");
-    this.scene.fog = new THREE.Fog("#8fc8ea", 140, 320);
+    this.scene.background = new THREE.Color("#e9e2cf");
+    this.scene.fog = new THREE.Fog("#e9e2cf", 90, 240);
 
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
@@ -113,13 +114,13 @@ export class World {
     // Starts mid-morning so the first look at the map is in daylight.
     const phase = (time / LIGHT_CYCLE_SECONDS + 0.2) % 1;
     const sunHeight = Math.sin(phase * Math.PI * 2);
-    this.night = THREE.MathUtils.clamp(0.35 - sunHeight * 0.9, 0, 0.6);
+    this.night = THREE.MathUtils.clamp(0.2 - sunHeight * 0.6, 0, 0.45);
     const angle = phase * Math.PI * 2;
     this.sun.position.set(Math.cos(angle) * 90, 30 + Math.max(0, sunHeight) * 80, 50);
     this.sun.intensity = 2.4 * (1 - this.night);
-    this.sun.color.set(sunHeight < 0.3 ? "#ffc58a" : "#fff4dc");
-    this.hemi.intensity = 1.25 - this.night * 0.75;
-    const sky = new THREE.Color("#8fc8ea").lerp(new THREE.Color("#0b1a33"), this.night);
+    this.sun.color.set(sunHeight < 0.3 ? "#ffbe8a" : "#fff1d6");
+    this.hemi.intensity = 1.35 - this.night * 0.8;
+    const sky = new THREE.Color("#e9e2cf").lerp(new THREE.Color("#3a3f5c"), this.night);
     (this.scene.background as THREE.Color).copy(sky);
     this.scene.fog?.color.copy(sky);
   }

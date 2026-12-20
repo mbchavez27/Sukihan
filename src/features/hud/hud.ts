@@ -31,7 +31,7 @@ const VIEW_LABELS: Readonly<Record<InfoView, string>> = { default: "Your cities"
 const VIEW_LEGEND: Readonly<Record<InfoView, string>> = { default: "Gold: you operate here", awareness: "Grey → gold: nobody → everybody knows you", wealth: "Blue → green: poorer → richer", competition: "Green → red: easy → crowded", profit: "Red → green: losing → earning" };
 const SPEED_LABELS = { 0: "Pause", 1: "Normal speed", 3: "Fast", 8: "Fastest" } as const;
 
-/** The Cities: Skylines-style heads-up display: top info strip, floating panel, bottom toolbar and clock. */
+/** The paper-notebook heads-up display: top info strip, floating panel, bottom toolbar and clock. */
 export class Hud {
   readonly dialog: Dialog;
   private ui: HudState = { open: { kind: "none" }, infoView: "default" };

@@ -2,7 +2,7 @@
 
 A restaurant tycoon game on a 3D map of the Philippines. Start with one carinderia and ₱600k, then grow into a national chain across 21 cities, from Laoag to General Santos.
 
-The map is drawn in WebGL with three.js: extruded low-poly islands, animated water, cities that grow buildings as you open branches, supply routes, typhoon spirals and a day-night cycle. The HUD follows Cities: Skylines: a bottom toolbar, floating info panels, map overlays and a news feed ("Chika").
+The map is drawn in WebGL with three.js: extruded low-poly islands, animated water, cities that grow buildings as you open branches, supply routes, typhoon spirals and a day-night cycle. The HUD is a hand-drawn paper notebook in the spirit of cozy browser city builders like CityRT: cream taped sheets, ink outlines, coral marker highlights, a doodle toolbar, map overlays and a sticky-note news feed ("Chika"). Fonts (Kalam, Nunito) are bundled, so it runs offline.
 
 ## Quick start
 
@@ -49,7 +49,7 @@ src/
 │   ├── world/                    # three.js scene
 │   │   ├── domain/world-view.ts  # derives what the map shows from GameState (testable)
 │   │   └── scene/                # world, ocean shader, islands, scenery, city markers, routes, storms
-│   └── hud/                      # Cities: Skylines-style DOM overlay
+│   └── hud/                      # paper-notebook DOM overlay
 │       ├── hud.ts                # top strip, toolbar, panel slot, clock, action dispatch
 │       ├── panels/               # one file per panel, returning HTML
 │       ├── components/           # dialog, branch floor canvas, finance chart, html helpers

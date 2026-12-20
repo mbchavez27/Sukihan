@@ -4,13 +4,13 @@ import type { WorldView } from "../domain/world-view";
 
 interface Route { readonly curve: THREE.QuadraticBezierCurve3; readonly trucks: THREE.Mesh[] }
 
-/** Glowing arcs from the home city to every city you operate in, with shipments riding them. */
+/** Dashed-looking coral arcs from the home city to every city you operate in, with shipments riding them. */
 export class SupplyRoutes {
   readonly group = new THREE.Group();
   private key = "";
   private routes: Route[] = [];
-  private readonly tubeMaterial = new THREE.MeshBasicMaterial({ color: "#ffc93c", transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false });
-  private readonly truckMaterial = new THREE.MeshBasicMaterial({ color: "#fff3c4" });
+  private readonly tubeMaterial = new THREE.MeshBasicMaterial({ color: "#e2704f", transparent: true, opacity: 0.7, depthWrite: false });
+  private readonly truckMaterial = new THREE.MeshStandardMaterial({ color: "#fbf3e2", flatShading: true });
 
   sync(view: WorldView, positionOf: (id: CityId) => THREE.Vector3 | undefined): void {
     const targets = view.cities.filter((c) => c.formats.length && c.id !== view.home).map((c) => c.id);

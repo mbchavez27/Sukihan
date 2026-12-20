@@ -18,9 +18,9 @@ function outlineShape(ring: ReadonlyArray<readonly [number, number]>, grow = 0):
 /** Extruded low-poly islands with sandy sides and a soft shallow-water rim. */
 export function createIslands(): THREE.Group {
   const group = new THREE.Group();
-  const top = new THREE.MeshStandardMaterial({ color: "#4f9e5a", flatShading: true, roughness: 0.9 });
-  const side = new THREE.MeshStandardMaterial({ color: "#e3c98d", flatShading: true, roughness: 1 });
-  const shallow = new THREE.MeshBasicMaterial({ color: "#5fd0e0", transparent: true, opacity: 0.28, depthWrite: false });
+  const top = new THREE.MeshStandardMaterial({ color: "#93c46a", flatShading: true, roughness: 0.95 });
+  const side = new THREE.MeshStandardMaterial({ color: "#f0dcaa", flatShading: true, roughness: 1 });
+  const shallow = new THREE.MeshBasicMaterial({ color: "#c9f3ea", transparent: true, opacity: 0.45, depthWrite: false });
 
   for (const ring of ISLAND_OUTLINES) {
     const geometry = new THREE.ExtrudeGeometry(outlineShape(ring), {
