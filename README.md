@@ -1,86 +1,63 @@
 # Kainan Tycoon
 
-A restaurant tycoon game on a 3D map of the Philippines. Start with one carinderia and ₱600k, then grow into a national chain across 21 cities, from Laoag to General Santos.
+A simple restaurant game. Start with a street stall, two plastic tables and one stove, and grow it into a famous restaurant. Everything happens in a cozy 3D view: customers walk in, eat, pay and leave smiling or not.
 
-The map is drawn in WebGL with three.js: extruded low-poly islands, animated water, cities that grow buildings as you open branches, supply routes, typhoon spirals and a day-night cycle. The HUD is a hand-drawn paper notebook in the spirit of cozy browser city builders like CityRT: cream taped sheets, ink outlines, coral marker highlights, a doodle toolbar, map overlays and a sticky-note news feed ("Chika"). Fonts (Kalam, Nunito) are bundled, so it runs offline.
+## How it plays
+
+- **Three numbers:** money, stars (how happy customers are) and fame (how many people know you).
+- **One Shop** with five tabs: Tables, Kitchen, Staff, Menu and Decor. Every item says what it does in plain words and appears in the restaurant right away.
+- **One goal at a time** in the bar at the top, with a reward.
+- **Problem bubbles** float over the restaurant ("It's dirty!", "9 people left!"). Tap one to open the Shop on the item that fixes it.
+- **Business days** last 20 seconds. Each ends with a short summary and one tip, which you can turn off.
+- **Growing places:** Street stall → Carinderia → Restaurant → Big restaurant. Each move gives room for more tables and stoves and unlocks dishes and decor.
+
+Act 1 (stall to restaurant) is in. Next come two trophy tracks you can chase together: **Golden Spoons** for your flagship (a made-up guide, not Michelin) and **Franchise** across an accurate 3D map of the Philippines.
 
 ## Quick start
 
 ```bash
 npm install
 npm run dev        # http://localhost:5173
-npm test           # unit tests (Vitest)
-npm run test:e2e   # browser tests (Playwright; run `npx playwright install chromium` once)
+npm test           # unit tests, including a bot that plays through Act 1
+npm run test:e2e   # browser tests (run `npx playwright install chromium` once)
 npm run build      # typecheck + production build into dist/
 ```
 
-## Controls
-
-| Action | Mouse | Touch |
-| --- | --- | --- |
-| Pan | Left drag | One-finger drag |
-| Zoom | Scroll | Pinch |
-| Rotate / tilt | Right drag | Two-finger twist / drag |
-| Select a city | Click it or its label | Tap |
-
-## Gameplay systems
-
-- **Branches**: five formats (Carinderia, Mall Kiosk, Casual Diner, Cloud Kitchen, Fine Dining). Each branch is limited by seats or counter, cooks or servers. The branch panel names the bottleneck.
-- **Staff**: hiring, skill growth, morale, cleanliness, quitting, and managers who auto-staff.
-- **Menu and prices**: 15 dishes, a chain-wide price level judged against each city's wealth, ingredient tiers, wage level.
-- **Research**: 17 upgrades that unlock dishes, formats and multipliers.
-- **Expansion**: city markets differ in size, wealth, rent and competition. Island groups without a supply hub pay 25% more for food. Franchises arrive late game.
-- **Events**: critics, inspectors, typhoons, fiestas, viral videos, rent hikes, investors, strikes and more. Some need a decision.
-- **Finance**: loans with a credit limit, overdraft interest, a daily ledger, company valuation and equity.
-- **Restaurant view**: each branch opens a 3D cutaway that matches its format (turo-turo carinderia, diner booths, fine-dining chandeliers, kiosk counter, cloud kitchen with riders). Diners, queues, staff, steam and dirt follow the simulation.
-- **Info views**: colour the map by your presence, brand awareness, wealth, competition or branch profit.
+Controls: drag to turn the camera, pinch or scroll to zoom.
 
 ## Project structure
 
 ```
 src/
-├── main.ts                       # entry: mounts the controller
-├── app/game-controller.ts        # owns state + clock; wires simulation ↔ world ↔ HUD
-├── config/constants.ts           # tick length, autosave, storage key
+├── main.ts                          # entry: fonts, styles, controller
+├── app/game-controller.ts           # owns state and the business day; wires rules ↔ 3D ↔ HUD
+├── config/constants.ts              # day length, crowd caps, save key
 ├── features/
-│   ├── game-data/                # static content: cities, formats, dishes, research, map outlines
-│   ├── simulation/               # pure game rules, no DOM
-│   │   ├── state/                # GameState types, createGame, Zod save schema
-│   │   └── domain/               # demand, capacity, staffing, events, goals, finance, commands
-│   ├── branch-view/              # 3D restaurant diorama for the branch panel
-│   │   ├── domain/floor-plan.ts  # where tables, stoves, counters and queues go (testable)
-│   │   ├── models/               # procedural low-poly people, furniture, kitchen, scooters, signage
-│   │   └── scene/                # BranchDiorama: room build + animated diners, staff, steam, dirt
-│   ├── world/                    # three.js scene
-│   │   ├── domain/world-view.ts  # derives what the map shows from GameState (testable)
-│   │   └── scene/                # world, ocean shader, islands, scenery, city markers, routes, storms
-│   └── hud/                      # paper-notebook DOM overlay
-│       ├── hud.ts                # top strip, toolbar, panel slot, clock, action dispatch
-│       ├── panels/               # one file per panel, returning HTML
-│       ├── components/           # dialog, branch floor canvas, finance chart, html helpers
-│       └── domain/               # open-panel union, data-attribute parsers
-├── lib/                          # rng (seedable), number formatting, safe storage
+│   ├── game-data/                   # dishes (+ cities and island outlines for the coming map)
+│   ├── restaurant/                  # the rules, no DOM
+│   │   ├── state/                   # GameState v3, createGame, Zod save schema
+│   │   └── domain/                  # stages, decor, capacity & mood, day planning, shop, problems, goals
+│   ├── restaurant-view/             # three.js main screen
+│   │   ├── domain/layout.ts         # where tables, stoves, decor and the queue go per stage (testable)
+│   │   ├── models/                  # procedural low-poly people, furniture, kitchen, stall, decor
+│   │   └── scene/                   # RestaurantScene + CustomerFlow (walk in, sit, eat, pay, leave)
+│   └── hud/                         # paper-notebook overlay: top cards, Shop sheet, summary, toasts
+├── lib/                             # seedable rng, number formatting, safe storage
 ├── styles/hud.css
-├── types/                        # ambient types
-└── __tests__/unit/               # Vitest, mirrors src/
-e2e/                              # Playwright journeys
+└── __tests__/unit/                  # Vitest, mirrors src/
+e2e/                                 # Playwright journeys
 ```
 
 ### Design notes
 
-- **Rules live in `features/simulation`** and never touch the DOM. One `GameState` object is mutated by the daily tick and by player commands; commands return `{ ok: true } | { ok: false, reason }` so the HUD can explain refusals.
-- **Randomness is injected** (`Rng`), so tests use `seededRng` and are deterministic.
-- **Saves are validated with Zod** (`parseSave`) before loading, and storage access is guarded because `localStorage` can throw.
-- **The world never reads game state directly.** `toWorldView` turns state into a small view model, and the scene only rebuilds buildings or routes when that view's structure changes.
-- **The HUD escapes all player text** (`esc`) and parses every `data-*` value through a guard before it reaches a command.
+- **One day = plan, play, close.** `planDay` is pure: it works out the day from the restaurant at opening time. The 3D crowd acts it out, and each diner pays as they leave. `closeDay` books the rest without double-counting.
+- **The rules decide, the UI asks.** Every purchase goes through `buy()`, which returns `{ ok } | { ok: false, reason }` so the HUD can say why something can't be bought.
+- **Balance is tested.** `playthrough.ts` is a bot that plays like a sensible new player. The test checks it finishes Act 1 in 25–90 days without going broke, on several seeds. Retune numbers there first.
+- **Saves are validated** with Zod before loading. Older saves start a fresh game.
+- **All player text is escaped** before it joins HTML, and every `data-*` value is checked before it reaches a command.
 
 ## Adding content
 
-- New city: add it to `CITIES` (and its id to `CityId`) in `game-data/domain/cities.ts`.
-- New dish or research: `dishes.ts` / `tech.ts`; research can unlock dishes through `unlocksDishes`.
-- New event: write an `EventFn` in `simulation/domain/events.domain.ts` and add it to the weighted table in `rollEvent`.
-- New panel: add a renderer in `hud/panels/`, a `ToolPanel` id in `hud/domain/hud-state.ts`, and an icon in `components/html.ts`.
-
-## Ideas for later
-
-Per-branch menus, regional dish preferences, rival chains on the map, delivery rider sim, multiplayer leaderboards, sound.
+- **Dish:** add it to `DISHES` in `game-data/domain/dishes.ts` (price, cost, appeal, recipe cost, fame, smallest stage).
+- **Decor:** add it to `DECOR` in `restaurant/domain/decor.ts`, give it a model in `restaurant-view/models/decor.ts` and a spot in `layout.ts`.
+- **Goal:** add it to `GOALS` in `restaurant/domain/goals.domain.ts`. Goals run in order.

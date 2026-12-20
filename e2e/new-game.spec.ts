@@ -1,31 +1,31 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
-test("a new company starts with one carinderia and can open the Expand panel", async ({ page }) => {
+async function openStall(page: Page, name = "Lutong Bahay") {
   await page.goto("/");
-  await page.getByLabel("Restaurant name").fill("Lutong Bahay");
+  await page.getByLabel("Name your restaurant").fill(name);
+  await page.getByRole("button", { name: "Open the stall" }).click();
   await page.getByRole("button", { name: "Open for business" }).click();
-  await page.getByRole("button", { name: "Let's cook" }).click();
+}
 
-  await expect(page.getByText("Lutong Bahay")).toBeVisible();
-  await page.getByRole("button", { name: "Expand" }).click();
-  await expect(page.getByRole("region", { name: "Expand" })).toBeVisible();
+test("a new player sees their stall, the first goal and can buy a table", async ({ page }) => {
+  await openStall(page);
+  await expect(page.locator("#hud-brand")).toHaveText("Lutong Bahay");
+  await expect(page.locator("#hud-goal")).toContainText("Serve 30 customers");
+
+  await page.getByRole("button", { name: "Shop" }).click();
+  await page.getByRole("button", { name: "₱2,500" }).click();
+  await expect(page.getByText("Add a table: done!")).toBeVisible();
+  await expect(page.getByText("3 / 3")).toBeVisible();
 });
 
-test("the calendar runs while playing and stops when paused", async ({ page }) => {
+test("a business day ends with a summary and a tip", async ({ page }) => {
   test.slow(); // WebGL under software rendering makes fake-clock frames expensive in CI.
   await page.clock.install();
-  await page.goto("/");
-  await page.getByRole("button", { name: "Open for business" }).click();
-  await page.getByRole("button", { name: "Let's cook" }).click();
-  const date = page.locator("#hud-date");
-
-  await page.getByRole("button", { name: "Fastest" }).click();
-  const start = await date.textContent();
-  await page.clock.runFor(1_000);
-  await expect(date).not.toHaveText(start ?? "");
-
-  await page.getByRole("button", { name: "Pause" }).click();
-  const paused = await date.textContent();
-  await page.clock.runFor(1_000);
-  await expect(date).toHaveText(paused ?? "");
+  await openStall(page);
+  await page.getByRole("button", { name: "Fast" }).click();
+  await page.clock.runFor(8_000);
+  await expect(page.getByRole("heading", { name: "Day 1 done!" })).toBeVisible();
+  await expect(page.getByText("Tip:")).toBeVisible();
+  await page.getByRole("button", { name: "Open tomorrow" }).click();
+  await expect(page.locator("#hud-brand")).toBeVisible();
 });

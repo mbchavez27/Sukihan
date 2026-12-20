@@ -31,18 +31,18 @@ export const stat = (value: string, label: string, tone = ""): string => `<div c
 
 const ICONS = {
   close: '<path d="M6 6l12 12M18 6 6 18"/>',
-  branches: '<path d="M3 10h18l-2-6H5l-2 6z"/><path d="M5 10v10h14V10M9 20v-5h6v5"/>',
-  expand: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',
-  menu: '<path d="M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M17 3c-2 2-2 6 0 8v10"/>',
-  research: '<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3"/>',
-  finance: '<path d="M3 20h18M6 16V10M11 16V6M16 16v-4M21 16V8"/>',
-  milestones: '<path d="M6 21V4M6 4h11l-2 4 2 4H6"/>',
+  shop: '<path d="M4 9h16l-1.5 11h-13z"/><path d="M8 9V7a4 4 0 0 1 8 0v2"/>',
+  goals: '<path d="M6 21V4M6 4h11l-2 4 2 4H6"/>',
   news: '<path d="M4 18c4 0 6-3 6-7V6l4 3 4-3v5c0 5-4 9-10 9"/><circle cx="14.5" cy="10" r=".6"/>',
-  default: '<path d="M12 21s-7-6.5-7-12a7 7 0 0 1 14 0c0 5.5-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/>',
-  awareness: '<path d="M3 12s3.5-7 9-7 9 7 9 7-3.5 7-9 7-9-7-9-7z"/><circle cx="12" cy="12" r="3"/>',
-  wealth: '<circle cx="12" cy="12" r="9"/><path d="M15 8.5c-.6-1-1.8-1.5-3-1.5-1.7 0-3 1-3 2.3 0 3.2 6 1.6 6 4.7 0 1.3-1.3 2.5-3 2.5-1.3 0-2.5-.6-3-1.6M12 5v14"/>',
-  competition: '<path d="M14.5 17.5 3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4M19 21l2-2"/>',
-  profit: '<path d="M3 17l6-6 4 4 8-8M15 7h6v6"/>',
+  fame: '<path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1z"/><path d="M15 9a4 4 0 0 1 0 6M18 6a8 8 0 0 1 0 12"/>',
+  tables: '<path d="M4 10h16M6 10v9M18 10v9M8 14h8"/>',
+  kitchen: '<path d="M5 11h14v8H5z"/><path d="M8 11V8a4 4 0 0 1 8 0v3M9 3v2M12 2v3M15 3v2"/>',
+  staff: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c1-4 4-6 7-6s6 2 7 6"/>',
+  menu: '<path d="M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M17 3c-2 2-2 6 0 8v10"/>',
+  decor: '<path d="M12 3l2.6 5.6 6 .6-4.5 4 1.3 6-5.4-3.2L6.6 19l1.3-6-4.5-4 6-.6z"/>',
+  play: '<path d="M8 5v14l11-7z"/>',
+  pause: '<path d="M8 5v14M16 5v14"/>',
+  fast: '<path d="M4 5v14l8-7zM12 5v14l8-7z"/>',
 } as const;
 export type IconName = keyof typeof ICONS;
 

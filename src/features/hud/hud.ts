@@ -1,74 +1,68 @@
-import { BranchDiorama } from "@/features/branch-view";
-import type { CityId } from "@/features/game-data";
 import {
-  borrow, buildHub, closeBranch, formatGameDate, franchiseBranch, hire, letGo, openBranch, repay, runSocialCampaign, runTvCampaign,
-  setMarketing, setPriceFactor, setSpeed, setTier, setWageFactor, startResearch, toggleDish, toggleManager, upgradeBranch,
-  branchLabel, type Branch, type CommandResult, type GameState, type NewsItem,
-} from "@/features/simulation";
-import { INFO_VIEWS, isInfoView, type InfoView } from "@/features/world";
+  buy, currentGoal, isItemKey, isShopTab, letGo, stageOf,
+  type CommandResult, type GameState, type ItemKey, type NewsItem, type Problem, type ShopTab, type Speed,
+} from "@/features/restaurant";
 import { peso, signedPeso } from "@/lib/format";
-import { drawFinanceChart } from "./components/chart";
 import { Dialog } from "./components/dialog";
-import { esc, icon, stars, type IconName } from "./components/html";
-import { parseCity, parseDish, parseFormat, parseGroup, parseId, parseMarketing, parseRole, parseSpeed, parseTech, parseTier, parseUpgrade } from "./domain/action-parsers";
-import { TOOL_PANELS, isToolPanel, type HudState, type OpenPanel, type ToolPanel } from "./domain/hud-state";
-import { branchPanel, branchesPanel, cityPanel, expandPanel, financePanel, menuPanel, milestonesPanel, newsPanel, priceSummary, researchPanel, wageSummary } from "./panels";
+import { esc, icon, stars } from "./components/html";
+import { goalsPanel, newsPanel, shopPanel } from "./panels";
 
 type Command = (s: GameState) => CommandResult | void;
 
 export interface HudHost {
   readonly state: () => GameState | undefined;
-  /** Runs a player command against the game, then refreshes the HUD and world. */
+  /** Runs a player command against the game, then refreshes the HUD and the restaurant. */
   readonly run: (command: Command) => void;
-  readonly onSelectionChange: () => void;
-  readonly focusCity: (id: CityId) => void;
-  readonly requestNewGame: (canCancel: boolean) => void;
+  readonly setSpeed: (speed: Speed) => void;
+  readonly requestNewGame: () => void;
   readonly onDialogChange: (open: boolean) => void;
 }
 
-const TOOL_LABELS: Readonly<Record<ToolPanel, string>> = { branches: "Branches", expand: "Expand", menu: "Menu", research: "Research", finance: "Finance", milestones: "Goals", news: "Chika" };
-const VIEW_LABELS: Readonly<Record<InfoView, string>> = { default: "Your cities", awareness: "Brand awareness", wealth: "Wealth", competition: "Competition", profit: "Branch profit" };
-const VIEW_LEGEND: Readonly<Record<InfoView, string>> = { default: "Gold: you operate here", awareness: "Grey → gold: nobody → everybody knows you", wealth: "Blue → green: poorer → richer", competition: "Green → red: easy → crowded", profit: "Red → green: losing → earning" };
-const SPEED_LABELS = { 0: "Pause", 1: "Normal speed", 3: "Fast", 8: "Fastest" } as const;
+/** Exactly one sheet is open at a time; the shop remembers its tab and what to highlight. */
+type Sheet =
+  | { readonly kind: "none" }
+  | { readonly kind: "shop"; readonly tab: ShopTab; readonly highlight?: ItemKey }
+  | { readonly kind: "goals" }
+  | { readonly kind: "news" };
 
-/** The paper-notebook heads-up display: top info strip, floating panel, bottom toolbar and clock. */
+const SPEED_BUTTONS: ReadonlyArray<readonly [Speed, "pause" | "play" | "fast", string]> = [[0, "pause", "Pause"], [1, "play", "Play"], [3, "fast", "Fast"]];
+
+/** The simple paper HUD: three numbers, a goal, a Shop button and the day clock. */
 export class Hud {
   readonly dialog: Dialog;
-  private ui: HudState = { open: { kind: "none" }, infoView: "default" };
-  private readonly el: Record<"brand" | "rating" | "chika" | "cash" | "income" | "customers" | "date" | "speeds" | "clock" | "panel" | "views" | "legend" | "toasts" | "tools", HTMLElement>;
+  readonly bubble: HTMLButtonElement;
+  private sheet: Sheet = { kind: "none" };
+  private problem?: Problem;
   private interacting = false;
-  private lastNewsSeen?: NewsItem;
-  /** Created on first use and kept alive so its WebGL context survives panel re-renders. */
-  private diorama?: BranchDiorama;
+  private lastNews?: NewsItem;
+  private readonly el: Record<"brand" | "stars" | "place" | "goal" | "fame" | "cash" | "today" | "clock" | "speeds" | "panel" | "toasts" | "chika", HTMLElement>;
 
   constructor(root: HTMLElement, private readonly host: HudHost) {
     root.innerHTML = skeleton();
     const q = (sel: string) => { const n = root.querySelector<HTMLElement>(sel); if (!n) throw new Error(`HUD element missing: ${sel}`); return n; };
-    this.el = { brand: q("#hud-brand"), rating: q("#hud-rating"), chika: q("#hud-chika"), cash: q("#hud-cash"), income: q("#hud-income"), customers: q("#hud-customers"), date: q("#hud-date"), speeds: q("#hud-speeds"), clock: q("#hud-clock-arc"), panel: q("#hud-panel"), views: q("#hud-views"), legend: q("#hud-legend"), toasts: q("#hud-toasts"), tools: q("#hud-tools") };
+    this.el = { brand: q("#hud-brand"), stars: q("#hud-stars"), place: q("#hud-place"), goal: q("#hud-goal"), fame: q("#hud-fame"), cash: q("#hud-cash"), today: q("#hud-today"), clock: q("#hud-clock-arc"), speeds: q("#hud-speeds"), panel: q("#hud-panel"), toasts: q("#hud-toasts"), chika: q("#hud-chika") };
     this.dialog = new Dialog(root, (open) => host.onDialogChange(open));
+    this.bubble = document.createElement("button");
+    this.bubble.className = "problem-bubble";
+    this.bubble.addEventListener("click", () => { if (this.problem) this.openShop(this.problem.tab, this.problem.item); });
     root.addEventListener("click", (e) => this.handleClick(e));
-    root.addEventListener("input", (e) => this.handleInput(e));
     this.el.panel.addEventListener("pointerdown", () => { this.interacting = true; });
     addEventListener("pointerup", () => { this.interacting = false; });
     addEventListener("pointercancel", () => { this.interacting = false; });
-    addEventListener("keydown", (e) => { if (e.key === "Escape" && !this.dialog.isOpen) this.setOpen({ kind: "none" }); });
+    addEventListener("keydown", (e) => { if (e.key === "Escape" && !this.dialog.isOpen) this.setSheet({ kind: "none" }); });
   }
 
-  get infoView(): InfoView { return this.ui.infoView; }
-
-  /** The city the world should highlight: the open city, or the open branch's city. */
-  highlightedCity(s: GameState): CityId | undefined {
-    const o = this.ui.open;
-    if (o.kind === "city") return o.city;
-    if (o.kind === "branch") return s.branches.find((b) => b.id === o.branchId)?.city;
-    return undefined;
+  /** The problem to show in the bubble above the restaurant, or none. */
+  setProblem(p: Problem | undefined): void {
+    this.problem = p;
+    this.bubble.hidden = !p;
+    if (p) this.bubble.innerHTML = `<b>${esc(p.title)}</b><span>${esc(p.tip)}</span><em>Tap to fix</em>`;
   }
 
-  selectCity(id: CityId | undefined): void {
-    this.setOpen(id ? { kind: "city", city: id } : { kind: "none" });
+  openShop(tab: ShopTab, highlight?: ItemKey): void {
+    this.setSheet({ kind: "shop", tab, highlight });
+    if (highlight) requestAnimationFrame(() => this.el.panel.querySelector(`#item-${highlight.replace(":", "-")}`)?.scrollIntoView({ block: "center", behavior: "smooth" }));
   }
-
-  showBranch(id: number): void { this.setOpen({ kind: "branch", branchId: id }); }
 
   toast(text: string, tone: "bad" | "good" = "bad"): void {
     const t = document.createElement("div");
@@ -76,111 +70,75 @@ export class Hud {
     t.textContent = text;
     this.el.toasts.prepend(t);
     while (this.el.toasts.children.length > 3) this.el.toasts.lastElementChild?.remove();
-    setTimeout(() => t.remove(), 3200);
+    setTimeout(() => t.remove(), 3000);
   }
 
-  /** Refreshes numbers and the open panel. Skips rebuilding the panel while the player is touching it. */
-  render(force = false): void {
+  /** Refreshes numbers and the open sheet. Skips rebuilding the sheet while it's being touched. */
+  render(force = false, todayEarned = 0): void {
     const s = this.host.state();
     if (!s) return;
-    this.renderBars(s);
-    this.renderChika(s);
-    if (force || !this.interacting) this.renderPanel(s);
-  }
-
-  /** Per-frame work: the day clock and the animated branch floor. */
-  frame(timeMs: number, dayProgress: number): void {
-    this.el.clock.style.strokeDashoffset = String(100 - dayProgress * 100);
-    this.diorama?.frame(timeMs);
-  }
-
-  private setOpen(open: OpenPanel): void {
-    this.ui = { ...this.ui, open };
-    this.render(true);
-    this.el.panel.querySelector(".panel-body")?.scrollTo({ top: 0 });
-    this.host.onSelectionChange();
-  }
-
-  private renderBars(s: GameState): void {
-    const rating = s.branches.length ? s.branches.reduce((a, b) => a + b.rating, 0) / s.branches.length : 0;
-    const L = s.lastLedger;
     this.el.brand.textContent = s.brand;
-    this.el.rating.innerHTML = `${stars(rating)} <span>${rating.toFixed(1)} · ${s.branches.length} branch${s.branches.length === 1 ? "" : "es"}</span>`;
+    this.el.stars.innerHTML = `${stars(s.rating)} <b>${s.rating.toFixed(1)}</b>`;
+    this.el.place.textContent = `${stageOf(s.stage).name} · Day ${s.day + 1}`;
+    this.el.fame.textContent = String(Math.round(s.fame));
     this.el.cash.textContent = peso(s.cash);
     this.el.cash.classList.toggle("bad", s.cash < 0);
-    this.el.income.textContent = L ? `${signedPeso(L.profit)}/day` : "—";
-    this.el.income.className = L && L.profit < 0 ? "bad" : "money";
-    this.el.customers.textContent = L ? `${L.customers.toLocaleString()} diners/day` : "Opening day";
-    this.el.date.textContent = formatGameDate(s.day);
+    this.el.today.textContent = `${signedPeso(todayEarned)} today`;
+    this.renderGoal(s);
+    this.renderChika(s);
     this.el.speeds.querySelectorAll<HTMLButtonElement>("[data-speed]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.speed === String(s.speed))));
-    this.el.tools.querySelectorAll<HTMLButtonElement>("[data-tool]").forEach((b) => b.setAttribute("aria-pressed", String(this.ui.open.kind === "tool" && this.ui.open.tool === b.dataset.tool)));
-    this.el.views.querySelectorAll<HTMLButtonElement>("[data-view]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.view === this.ui.infoView)));
-    this.el.legend.textContent = this.ui.infoView === "default" ? "" : `${VIEW_LABELS[this.ui.infoView]}: ${VIEW_LEGEND[this.ui.infoView]}`;
-    this.el.legend.hidden = this.ui.infoView === "default";
+    if (force || !this.interacting) this.renderSheet(s);
+  }
+
+  /** Per-frame: the day clock. */
+  frame(dayProgress: number): void {
+    this.el.clock.style.strokeDashoffset = String(100 - dayProgress * 100);
+  }
+
+  /** Fast path for money arriving during the day, without rebuilding anything else. */
+  updateCash(cash: number, todayEarned: number): void {
+    this.el.cash.textContent = peso(cash);
+    this.el.today.textContent = `${signedPeso(todayEarned)} today`;
+  }
+
+  private renderGoal(s: GameState): void {
+    const g = currentGoal(s);
+    if (!g) {
+      this.el.goal.innerHTML = `<span class="goal-label">Act 1 complete!</span><b>Golden Spoons & Franchise are coming next</b>`;
+      return;
+    }
+    const [cur, target] = g.progress(s);
+    const f = Math.max(0, Math.min(1, cur / target));
+    this.el.goal.innerHTML = `<span class="goal-label">Goal</span><b>${esc(g.title)}</b><span class="goal-fill"><i style="width:${Math.round(f * 100)}%"></i></span><span class="goal-reward">+${peso(g.reward)}</span>`;
   }
 
   private renderChika(s: GameState): void {
     const latest = s.news[0];
-    if (!latest || latest === this.lastNewsSeen) return;
-    this.lastNewsSeen = latest;
-    this.el.chika.innerHTML = `<span class="bird" aria-hidden="true"></span><p class="${latest.tone}">${esc(latest.text)}</p>`;
+    if (!latest || latest === this.lastNews) return;
+    this.lastNews = latest;
+    this.el.chika.innerHTML = `<p class="${latest.tone}">${esc(latest.text)}</p>`;
     this.el.chika.classList.remove("pop");
     void this.el.chika.offsetWidth;
     this.el.chika.classList.add("pop");
   }
 
-  private renderPanel(s: GameState): void {
-    const html = this.panelHtml(s);
-    const body = this.el.panel.querySelector(".panel-body");
-    const scroll = body?.scrollTop ?? 0;
+  private setSheet(sheet: Sheet): void {
+    this.sheet = sheet;
+    this.render(true);
+    if (sheet.kind !== "shop" || !sheet.highlight) this.el.panel.querySelector(".panel-body")?.scrollTo({ top: 0 });
+  }
+
+  private renderSheet(s: GameState): void {
+    const sh = this.sheet;
+    const html = sh.kind === "shop" ? shopPanel(s, sh.tab, sh.highlight) : sh.kind === "goals" ? goalsPanel(s) : sh.kind === "news" ? newsPanel(s) : "";
+    const scroll = this.el.panel.querySelector(".panel-body")?.scrollTop ?? 0;
     this.el.panel.innerHTML = html;
     this.el.panel.hidden = html === "";
     this.el.panel.querySelector(".panel-body")?.scrollTo({ top: scroll });
-    const chart = this.el.panel.querySelector<HTMLCanvasElement>("#finance-chart");
-    if (chart) drawFinanceChart(chart, s.history);
-    this.mountDiorama(s);
-  }
-
-  /** Moves the persistent 3D view into the freshly rendered branch panel, or parks it. */
-  private mountDiorama(s: GameState): void {
-    const slot = this.el.panel.querySelector("#diorama-slot");
-    const b = this.openBranch(s);
-    if (!slot || !b) { this.diorama?.setActive(false); return; }
-    this.diorama ??= new BranchDiorama();
-    slot.append(this.diorama.element);
-    this.diorama.show(b, s.brand);
-    this.diorama.setActive(true);
-  }
-
-  private panelHtml(s: GameState): string {
-    const o = this.ui.open;
-    switch (o.kind) {
-      case "none": return "";
-      case "city": return cityPanel(s, o.city);
-      case "branch": {
-        const b = s.branches.find((x) => x.id === o.branchId);
-        return b ? branchPanel(s, b) : "";
-      }
-      case "tool":
-        switch (o.tool) {
-          case "branches": return branchesPanel(s);
-          case "expand": return expandPanel(s);
-          case "menu": return menuPanel(s);
-          case "research": return researchPanel(s);
-          case "finance": return financePanel(s);
-          case "milestones": return milestonesPanel(s);
-          case "news": return newsPanel(s);
-        }
+    this.el.panel.closest(".hud")?.classList.toggle("sheet-open", html !== "");
+    for (const b of this.el.panel.ownerDocument.querySelectorAll<HTMLButtonElement>("[data-action=sheet]")) {
+      b.setAttribute("aria-pressed", String(sh.kind === b.dataset.sheet));
     }
-  }
-
-  private openBranch(s: GameState): Branch | undefined {
-    const o = this.ui.open;
-    return o.kind === "branch" ? s.branches.find((b) => b.id === o.branchId) : undefined;
-  }
-
-  private onBranch(fn: (s: GameState, b: Branch) => CommandResult | void): void {
-    this.host.run((s) => { const b = this.openBranch(s); return b ? fn(s, b) : undefined; });
   }
 
   private handleClick(e: MouseEvent): void {
@@ -188,83 +146,54 @@ export class Hud {
     if (!target || (target as HTMLButtonElement).disabled) return;
     const d = target.dataset;
     switch (d.action) {
-      case "tool": {
-        const tool = d.tool;
-        if (tool && isToolPanel(tool)) this.setOpen(this.ui.open.kind === "tool" && this.ui.open.tool === tool ? { kind: "none" } : { kind: "tool", tool });
+      case "sheet": {
+        const want = d.sheet;
+        if (this.sheet.kind === want) return this.setSheet({ kind: "none" });
+        if (want === "shop") return this.openShop(this.problem?.tab ?? "tables");
+        if (want === "goals" || want === "news") return this.setSheet({ kind: want });
         return;
       }
-      case "close-panel": return this.setOpen({ kind: "none" });
-      case "view": {
-        const v = d.view;
-        if (v && isInfoView(v)) { this.ui = { ...this.ui, infoView: v }; this.render(true); this.host.onSelectionChange(); }
+      case "close-panel": return this.setSheet({ kind: "none" });
+      case "shop-tab": { const t = d.tab; if (t && isShopTab(t)) this.setSheet({ kind: "shop", tab: t }); return; }
+      case "buy": {
+        const key = d.item;
+        if (key && isItemKey(key)) this.host.run((s) => buy(s, key));
         return;
       }
-      case "speed": { const sp = parseSpeed(d.speed); if (sp !== undefined) this.host.run((s) => setSpeed(s, sp)); return; }
-      case "focus-city": { const c = parseCity(d.city); if (c) { this.host.focusCity(c); this.selectCity(c); } return; }
-      case "show-branch": { const id = parseId(d.branch); if (id) this.showBranch(id); return; }
-      case "open-branch": { const c = parseCity(d.city), f = parseFormat(d.format); if (c && f) this.host.run((s) => openBranch(s, c, f)); return; }
-      case "franchise": { const c = parseCity(d.city), f = parseFormat(d.format); if (c && f) this.host.run((s) => franchiseBranch(s, c, f)); return; }
-      case "hub": { const g = parseGroup(d.group); if (g) this.host.run((s) => buildHub(s, g)); return; }
-      case "hire": { const r = parseRole(d.role); if (r) this.onBranch((s, b) => hire(s, b, r)); return; }
-      case "fire": { const r = parseRole(d.role); if (r) this.onBranch((s, b) => letGo(s, b, r)); return; }
-      case "manager": return this.onBranch((_s, b) => toggleManager(b));
-      case "upgrade": { const k = parseUpgrade(d.kind); if (k) this.onBranch((s, b) => upgradeBranch(s, b, k)); return; }
-      case "marketing": { const m = parseMarketing(d.level); if (m !== undefined) this.onBranch((_s, b) => setMarketing(b, m)); return; }
-      case "close-branch": return this.confirmClose();
-      case "dish": { const dish = parseDish(d.dish); if (dish) this.host.run((s) => toggleDish(s, dish)); return; }
-      case "tier": { const t = parseTier(d.tier); if (t) this.host.run((s) => setTier(s, t)); return; }
-      case "research": { const t = parseTech(d.tech); if (t) this.host.run((s) => startResearch(s, t)); return; }
-      case "borrow": return this.host.run(borrow);
-      case "repay": return this.host.run(repay);
-      case "social": return this.host.run(runSocialCampaign);
-      case "tv": return this.host.run(runTvCampaign);
-      case "new-game": return this.host.requestNewGame(true);
+      case "let-go": {
+        const role = d.role;
+        if (role === "server" || role === "cleaner") this.host.run((s) => letGo(s, role));
+        return;
+      }
+      case "speed": {
+        const sp = Number(d.speed);
+        if (sp === 0 || sp === 1 || sp === 3) this.host.setSpeed(sp);
+        return;
+      }
+      case "new-game": return this.host.requestNewGame();
     }
-  }
-
-  private confirmClose(): void {
-    const s = this.host.state();
-    const b = s && this.openBranch(s);
-    if (!s || !b) return;
-    const name = branchLabel(s, b);
-    this.dialog.choose("Close branch?", `Close ${name}${b.franchise ? " and end the franchise agreement" : ""}? Staff are let go and 40% of the build cost comes back.`, [
-      { label: "Close it", onChoose: () => { this.host.run((st) => closeBranch(st, b.id)); this.setOpen({ kind: "none" }); } },
-      { label: "Keep it open", onChoose: () => {} },
-    ]);
-  }
-
-  private handleInput(e: Event): void {
-    const input = e.target as HTMLInputElement;
-    const value = Number(input.value) / 100;
-    const s = this.host.state();
-    if (!s || !Number.isFinite(value)) return;
-    if (input.dataset.input === "price") { setPriceFactor(s, value); this.setText("#price-summary", priceSummary(s)); }
-    if (input.dataset.input === "wage") { setWageFactor(s, value); this.setText("#wage-summary", wageSummary(s)); }
-  }
-
-  private setText(selector: string, text: string): void {
-    const n = this.el.panel.querySelector(selector);
-    if (n) n.textContent = text;
   }
 }
 
 function skeleton(): string {
-  const tools = TOOL_PANELS.map((t) => `<button class="tool" data-action="tool" data-tool="${t}" aria-pressed="false">${icon(t as IconName)}<span>${TOOL_LABELS[t]}</span></button>`).join("");
-  const views = INFO_VIEWS.map((v) => `<button class="view-btn" data-action="view" data-view="${v}" aria-pressed="${v === "default"}" title="${VIEW_LABELS[v]}" aria-label="Info view: ${VIEW_LABELS[v]}">${icon(v)}</button>`).join("");
-  const speeds = ([0, 1, 3, 8] as const).map((sp) => `<button data-action="speed" data-speed="${sp}" aria-label="${SPEED_LABELS[sp]}">${sp === 0 ? "❚❚" : "▶".repeat(sp === 1 ? 1 : sp === 3 ? 2 : 3)}</button>`).join("");
+  const speeds = SPEED_BUTTONS.map(([sp, ic, label]) => `<button data-action="speed" data-speed="${sp}" aria-label="${label}">${icon(ic)}</button>`).join("");
   return `
   <div class="hud-top">
-    <div class="hud-card brand-card"><b id="hud-brand"></b><div id="hud-rating"></div></div>
-    <div class="chika" id="hud-chika" aria-live="polite"></div>
-    <div class="views-col"><div class="view-stack" id="hud-views">${views}</div><p class="legend" id="hud-legend" hidden></p></div>
+    <div class="hud-card brand-card"><b id="hud-brand"></b><div id="hud-stars" class="stars-row"></div><small id="hud-place"></small></div>
+    <div class="hud-card goal-card" id="hud-goal" aria-live="polite"></div>
+    <div class="hud-card fame-card" title="Fame: how many people know you">${icon("fame")}<b id="hud-fame"></b><small>fame</small></div>
   </div>
+  <div class="chika" id="hud-chika" aria-live="polite"></div>
   <div class="hud-toasts" id="hud-toasts" aria-live="assertive"></div>
   <div class="hud-panel" id="hud-panel" hidden></div>
   <div class="hud-bottom">
-    <div class="hb-money"><b id="hud-cash"></b><span id="hud-income"></span><small id="hud-customers"></small></div>
-    <nav class="hb-tools" id="hud-tools" aria-label="Tools">${tools}</nav>
+    <div class="hb-money"><b id="hud-cash"></b><small id="hud-today"></small></div>
+    <nav class="hb-actions" aria-label="Main">
+      <button class="small-action" data-action="sheet" data-sheet="goals">${icon("goals")}<span>Goals</span></button>
+      <button class="shop-btn" data-action="sheet" data-sheet="shop">${icon("shop")}<span>Shop</span></button>
+      <button class="small-action" data-action="sheet" data-sheet="news">${icon("news")}<span>Chika</span></button>
+    </nav>
     <div class="hb-time"><svg class="clock" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="15.9" pathLength="100" class="clock-bg"/><circle id="hud-clock-arc" cx="18" cy="18" r="15.9" pathLength="100" class="clock-arc"/></svg>
-      <div><small id="hud-date"></small><div class="speeds" id="hud-speeds">${speeds}</div></div></div>
+      <div class="speeds" id="hud-speeds">${speeds}</div></div>
   </div>`;
 }
-

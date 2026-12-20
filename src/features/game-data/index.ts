@@ -1,5 +1,4 @@
-export * from "./domain/cities";
-export * from "./domain/formats";
 export * from "./domain/dishes";
-export * from "./domain/tech";
+// Cities and island outlines return with the Franchise track's map (step 3).
+export * from "./domain/cities";
 export * from "./domain/geography";

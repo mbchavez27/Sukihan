@@ -1,74 +1,133 @@
-import { AUTOSAVE_EVERY_DAYS, DAY_MS, HUD_REFRESH_MS, MAX_DAYS_PER_FRAME, SAVE_KEY } from "@/config/constants";
-import { getCity, type CityId } from "@/features/game-data";
-import { Hud } from "@/features/hud";
+import { DAY_SECONDS, HUD_REFRESH_MS, MAX_VISIBLE_DINERS, MAX_VISIBLE_WALKOUTS, SAVE_KEY } from "@/config/constants";
+import { Hud, summaryCard } from "@/features/hud";
 import {
-  FINAL_GOAL_ID, citiesWithBranches, claimGoals, companyValuation, createGame, formatGameDate, isBankrupt, newBranch, parseSave, rollEvent, simulateDay,
-  type CommandResult, type GameState,
-} from "@/features/simulation";
-import { World, toWorldView } from "@/features/world";
-import { peso } from "@/lib/format";
+  actOneComplete, addNews, claimGoals, closeDay, createGame, parseSave, planDay, topProblem,
+  type CommandResult, type DayResult, type GameState, type Speed,
+} from "@/features/restaurant";
+import { RestaurantScene, type CrowdPlan } from "@/features/restaurant-view";
 import { mathRng, type Rng } from "@/lib/rng";
 import { readJson, writeJson } from "@/lib/storage";
 
-const HOW_TO_PLAY = "Tap a branch in Branches to see what limits sales: seats, cooks, servers or demand, and fix it. Set prices and dishes in Menu; richer cities pay more. Research new dishes and formats. Expand from the map: island groups without a supply hub pay 25% more for food. Managers auto-staff branches, and franchises come later. Win by opening in all 21 cities. Drag to pan, pinch or scroll to zoom, two fingers or right-drag to rotate.";
+const HOW_TO_PLAY = `<h2>How to play</h2>
+  <p><b>Customers come, eat and pay.</b> Watch them walk in.</p>
+  <p><b>Tap Shop</b> to buy tables, stoves, staff, dishes and decor.</p>
+  <p><b>Follow the goal</b> at the top. If something's wrong, a bubble pops up over your place. Tap it to fix it.</p>`;
 
-/** Owns the game state and the clock, and wires the simulation to the world and the HUD. */
+/** Owns the game state and the business day, and connects the rules, the 3D restaurant and the HUD. */
 export class GameController {
   private state?: GameState;
-  private readonly world: World;
+  private readonly scene: RestaurantScene;
   private readonly hud: Hud;
-  private accumulated = 0;
-  private lastFrame = performance.now();
-  private lastHudRender = 0;
-  private hudDirty = true;
+  private today?: DayResult;
+  private dayClock = 0;
+  private paidToday = 0;
   private dialogOpen = false;
+  private lastFrame = performance.now();
+  private lastHud = 0;
+  private hudDirty = true;
 
   constructor(worldRoot: HTMLElement, hudRoot: HTMLElement, private readonly rng: Rng = mathRng) {
-    this.world = new World(worldRoot, { onSelectCity: (id) => this.hud.selectCity(id) });
+    this.scene = new RestaurantScene(worldRoot, rng, { onPaid: (amount) => this.onPaid(amount) });
     this.hud = new Hud(hudRoot, {
       state: () => this.state,
       run: (cmd) => this.run(cmd),
-      onSelectionChange: () => this.syncWorld(),
-      focusCity: (id) => this.world.focusCity(id),
-      requestNewGame: (canCancel) => this.askNewGame(canCancel),
+      setSpeed: (speed) => this.setSpeed(speed),
+      requestNewGame: () => this.confirmNewGame(),
       onDialogChange: (open) => { this.dialogOpen = open; },
     });
+    this.scene.setBubble(this.hud.bubble);
     addEventListener("visibilitychange", () => { if (document.hidden) this.save(); });
     window.claude?.hot?.snapshot(() => this.state);
   }
 
   start(hotData: unknown): void {
-    const restored = parseSave(hotData) ?? parseSave(readJson(SAVE_KEY));
-    if (restored) {
-      this.load(restored);
-      this.hud.dialog.choose("Welcome back", `${restored.brand} · ${formatGameDate(restored.day)} · ${peso(restored.cash)} cash.`, [
-        { label: "Continue", onChoose: () => {} },
-        { label: "New game", onChoose: () => this.askNewGame(false) },
-      ]);
-    } else {
-      this.askNewGame(false);
-    }
+    const saved = parseSave(hotData) ?? parseSave(readJson(SAVE_KEY));
+    if (saved) this.load(saved, false);
+    else this.hud.dialog.newGame((brand) => this.begin(brand), false);
     requestAnimationFrame((t) => this.frame(t));
   }
 
-  private load(s: GameState): void {
+  private begin(brand: string): void {
+    const s = createGame(brand);
+    addNews(s, `${brand} opens its first stall. Kain tayo!`, "good");
+    this.load(s, true);
+  }
+
+  private load(s: GameState, fresh: boolean): void {
     this.state = s;
+    this.claimGoals(s);
+    this.scene.sync(s);
+    this.hud.setProblem(topProblem(s, s.history.at(-1)));
     this.hud.render(true);
-    this.syncWorld();
-    this.world.focusCity(s.home, 60);
-  }
-
-  private askNewGame(canCancel: boolean): void {
-    this.hud.dialog.newGame((brand, home) => this.begin(brand, home), canCancel);
-  }
-
-  private begin(brand: string, home: CityId): void {
-    const s = createGame(brand, home);
-    s.branches.push(newBranch(s, home, "eatery", false));
-    this.load(s);
-    this.world.focusCity(home, 38);
+    if (fresh) this.hud.dialog.card(HOW_TO_PLAY, [{ label: "Open for business", onChoose: () => this.openDay() }]);
+    else this.openDay();
     this.save();
-    this.hud.dialog.choose("How to play", HOW_TO_PLAY, [{ label: "Let's cook", onChoose: () => { const b = s.branches[0]; if (b) this.hud.showBranch(b.id); } }]);
+  }
+
+  private confirmNewGame(): void {
+    this.hud.dialog.choose("Start over?", "This closes your restaurant for good and starts a new stall.", [
+      { label: "Yes, start over", onChoose: () => this.hud.dialog.newGame((brand) => this.begin(brand), true) },
+      { label: "Keep playing", onChoose: () => {} },
+    ]);
+  }
+
+  /** Plans a new business day and sends the crowd in. */
+  private openDay(): void {
+    const s = this.state;
+    if (!s) return;
+    const day = planDay(s, this.rng);
+    this.today = day;
+    this.dayClock = 0;
+    this.paidToday = 0;
+    const visible = Math.min(day.served, MAX_VISIBLE_DINERS);
+    const crowd: CrowdPlan = {
+      served: visible,
+      lost: Math.min(day.lost, MAX_VISIBLE_WALKOUTS),
+      billEach: visible ? day.revenue / visible : 0,
+      happyChance: Math.min(0.95, Math.max(0.1, (day.ratingAfter - 1.5) / 3)),
+      dayLength: DAY_SECONDS,
+    };
+    this.scene.startDay(crowd, Math.min(1, day.served / 60));
+    this.hudDirty = true;
+  }
+
+  private closeDayAndReport(): void {
+    const s = this.state, day = this.today;
+    if (!s || !day) return;
+    this.onPaid(this.scene.closeUp());
+    closeDay(s, day, this.paidToday);
+    this.today = undefined;
+    const finishedBefore = actOneComplete(s);
+    this.claimGoals(s);
+    const problem = topProblem(s, day);
+    this.hud.setProblem(problem);
+    this.scene.sync(s);
+    this.hud.render(true);
+    this.save();
+    if (!finishedBefore && actOneComplete(s)) {
+      this.hud.dialog.card(`<h2>Act 1 complete!</h2><p>${s.brand} went from a street stall to a real restaurant in ${s.day} days.</p><p>Next update: chase <b>Golden Spoons</b> and <b>franchise</b> across the Philippines. Keep playing until then.</p>`, [{ label: "Keep cooking", onChoose: () => this.openDay() }]);
+    } else if (s.skipSummaries) {
+      this.openDay();
+    } else {
+      this.hud.dialog.card(summaryCard(day, problem) + `<label class="skip"><input type="checkbox" id="skip-summaries"> Skip these from now on</label>`, [
+        { label: "Open tomorrow", onChoose: () => this.openDay() },
+        { label: "Shop first", onChoose: () => { this.openDay(); this.hud.openShop(problem?.tab ?? "tables", problem?.item); } },
+      ]);
+      const skip = document.getElementById("skip-summaries");
+      skip?.addEventListener("change", () => { if (this.state && skip instanceof HTMLInputElement) this.state.skipSummaries = skip.checked; });
+    }
+  }
+
+  private claimGoals(s: GameState): void {
+    for (const g of claimGoals(s)) this.hud.toast(`Goal done: ${g.title}! +₱${g.reward.toLocaleString("en-PH")}`, "good");
+  }
+
+  private onPaid(amount: number): void {
+    const s = this.state;
+    if (!s || amount <= 0) return;
+    s.cash += amount;
+    this.paidToday += amount;
+    this.hud.updateCash(s.cash, this.paidToday);
   }
 
   private run(command: (s: GameState) => CommandResult | void): void {
@@ -77,68 +136,34 @@ export class GameController {
     const result = command(s);
     if (result && !result.ok) this.hud.toast(result.reason);
     else if (result?.message) this.hud.toast(result.message, "good");
-    this.afterChange(s);
-  }
-
-  private afterChange(s: GameState): void {
     this.claimGoals(s);
-    this.hud.render(true);
-    this.syncWorld();
+    this.scene.sync(s);
+    this.hud.render(true, this.paidToday);
   }
 
-  private claimGoals(s: GameState): void {
-    for (const goal of claimGoals(s)) {
-      if (goal.id === FINAL_GOAL_ID && !s.won) {
-        s.won = true;
-        this.hud.dialog.choose("Pambansang Kainan!", `${s.brand} now feeds the whole country, all ${citiesWithBranches(s)} cities, by ${formatGameDate(s.day)}. Company value: ${peso(companyValuation(s))}. Customers served: ${s.totals.customers.toLocaleString()}. Keep playing to build an empire.`, [{ label: "Keep going", onChoose: () => {} }]);
-      }
-    }
-  }
-
-  private syncWorld(): void {
-    const s = this.state;
-    if (s) this.world.sync(toWorldView(s, this.hud.highlightedCity(s), this.hud.infoView));
-  }
-
-  private advance(s: GameState, elapsed: number): void {
-    if (this.dialogOpen || s.speed === 0) return;
-    this.accumulated += elapsed * s.speed;
-    for (let i = 0; i < MAX_DAYS_PER_FRAME && this.accumulated >= DAY_MS; i++) {
-      this.accumulated -= DAY_MS;
-      simulateDay(s, this.rng);
-      const choice = rollEvent(s, this.rng);
-      this.claimGoals(s);
-      this.hudDirty = true;
-      if (s.day % AUTOSAVE_EVERY_DAYS === 0) this.save();
-      if (isBankrupt(s)) { this.bankrupt(s); return; }
-      if (choice) {
-        this.hud.dialog.choose(choice.title, choice.body, choice.options.map((o) => ({ label: o.label, onChoose: () => this.run((st) => o.apply(st, this.rng)) })));
-        return;
-      }
-    }
-  }
-
-  private bankrupt(s: GameState): void {
-    this.state = undefined;
-    writeJson(SAVE_KEY, null);
-    this.hud.dialog.choose("Bankrupt", `${s.brand} ran out of money on day ${s.day} in ${getCity(s.home).name}. The bank has taken the keys.`, [{ label: "Start a new company", onChoose: () => this.askNewGame(false) }]);
+  private setSpeed(speed: Speed): void {
+    if (this.state) this.state.speed = speed;
+    this.hud.render(true, this.paidToday);
   }
 
   private frame(now: number): void {
-    const elapsed = Math.min(1000, now - this.lastFrame);
+    const realDt = Math.min(0.1, (now - this.lastFrame) / 1000);
     this.lastFrame = now;
     const s = this.state;
-    if (s) {
-      this.advance(s, elapsed);
-      if (this.hudDirty && now - this.lastHudRender > HUD_REFRESH_MS) {
-        this.hud.render();
-        this.syncWorld();
-        this.lastHudRender = now;
-        this.hudDirty = false;
-      }
+    const running = !!s && !!this.today && !this.dialogOpen;
+    const gameDt = running && s ? realDt * s.speed : 0;
+    if (running) {
+      this.dayClock += gameDt;
+      if (this.dayClock >= DAY_SECONDS) this.closeDayAndReport();
     }
-    this.hud.frame(now, Math.min(1, this.accumulated / DAY_MS));
-    this.world.frame(now);
+    if (this.hudDirty && now - this.lastHud > HUD_REFRESH_MS) {
+      this.hud.render(false, this.paidToday);
+      this.lastHud = now;
+      this.hudDirty = false;
+    }
+    const progress = Math.min(1, this.dayClock / DAY_SECONDS);
+    this.hud.frame(progress);
+    this.scene.frame(now, gameDt, progress);
     requestAnimationFrame((t) => this.frame(t));
   }
 
