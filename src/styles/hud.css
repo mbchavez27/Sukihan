@@ -460,3 +460,28 @@ button, [data-action], .party-tag, .seat-marker, .clear-tag, .order-tag, .serve-
 @keyframes bump { 40% { transform: scale(1.06); } }
 .cash-pop { position: absolute; left: 14px; top: -6px; font: 700 15px Kalam, cursive; color: #2f7a39; pointer-events: none; animation: cash-rise 1.1s ease-out forwards; white-space: nowrap; }
 @keyframes cash-rise { to { transform: translateY(-30px); opacity: 0; } }
+
+/* Date and calendar */
+.date-btn { font: inherit; font-size: 12px; font-weight: 700; color: var(--ink-2); background: none; border: 0; padding: 0; text-align: left; cursor: pointer; pointer-events: auto; text-decoration: underline dotted; text-underline-offset: 3px; }
+.date-btn.special { color: var(--coral); }
+.prep-date { margin: 0; font-size: 13px; } .day-note { margin: 4px 0; padding: 5px 9px; border-radius: 10px; background: #fff3a8; font-size: 12.5px; font-weight: 700; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.cal-head { text-align: center; font-size: 11px; font-weight: 800; color: var(--ink-2); }
+.cal-cell { position: relative; min-height: 46px; padding: 3px 4px; border: 2px solid var(--ink); border-radius: 8px; background: #fff; display: flex; flex-direction: column; gap: 1px; }
+.cal-cell.empty { border: 0; background: none; }
+.cal-cell.before { opacity: .35; }
+.cal-cell.weekend { background: #fff8de; }
+.cal-cell.good { background: #e6f5dc; } .cal-cell.bad { background: #fde3dc; }
+.cal-cell.today { box-shadow: 0 0 0 3px var(--sky); }
+.cal-cell b { font-size: 12px; } .cal-cell small { font-size: 9px; font-weight: 800; color: var(--ink-2); }
+.cal-cell i, .hint i { position: absolute; top: 2px; right: 3px; font-style: normal; font-size: 10px; font-weight: 900; }
+.hint i { position: static; }
+i.pay { color: #2f7a39; } i.hol { color: var(--coral); }
+.cal-cell i.hol { right: 14px; }
+.cal-up { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.cal-up li { display: flex; gap: 6px; flex-wrap: wrap; } .cal-up span { color: #2f7a39; font-weight: 800; margin-left: auto; }
+
+/* Rush badge by the clock */
+.rush-badge { font: 700 12px Kalam, cursive; color: #fff; background: var(--coral); border-radius: 999px; padding: 1px 8px; white-space: nowrap; animation: pop .35s ease, rush-glow 1.2s ease-in-out infinite; }
+@keyframes rush-glow { 50% { box-shadow: 0 0 0 4px rgba(226,112,79,.25); } }
+@media (max-width: 600px) { .rush-badge { position: absolute; top: -12px; left: 8px; font-size: 11px; } .cal-cell { min-height: 40px; } .cal-cell small { display: none; } }

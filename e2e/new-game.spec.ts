@@ -36,7 +36,8 @@ test("the morning prep lets you pick a special, a market and how much to cook", 
   await page.getByLabel("Name your restaurant").fill("Prep Test");
   await page.getByRole("button", { name: "Open the stall" }).click();
   await page.getByRole("button", { name: "Open for business" }).click();
-  await expect(page.getByRole("heading", { name: "Good morning! Day 1" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Good morning!" })).toBeVisible();
+  await expect(page.getByText("Monday, January 4")).toBeVisible();
   await page.getByRole("button", { name: "Tapsilog" }).click();
   await expect(page.getByRole("button", { name: "Tapsilog" })).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: /^Supplier/ }).click();
@@ -48,3 +49,16 @@ test("the morning prep lets you pick a special, a market and how much to cook", 
   await expect(page.locator("#hud-time")).toBeVisible();
 });
 
+
+test("the date opens a calendar with paydays marked", async ({ page }) => {
+  await page.goto("/");
+  await page.getByLabel("Name your restaurant").fill("Kalendaryo");
+  await page.getByRole("button", { name: "Open the stall" }).click();
+  await page.getByRole("button", { name: "Open for business" }).click();
+  await page.getByRole("button", { name: "Open at 10 AM" }).click();
+  await page.getByRole("button", { name: "Pause" }).click();
+  await page.getByRole("button", { name: "Open the calendar" }).click();
+  const calendar = page.getByRole("region", { name: "Calendar" });
+  await expect(calendar).toContainText("January 2027");
+  await expect(calendar.getByLabel("Friday, January 15, payday")).toBeVisible();
+});

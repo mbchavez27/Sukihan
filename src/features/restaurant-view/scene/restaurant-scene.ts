@@ -196,6 +196,9 @@ export class RestaurantScene {
     this.rain.visible = rain;
   }
 
+  /** How full the dining room is, 0 to 1 (for the crowd murmur). */
+  get busyFraction(): number { return this.seats.length ? this.flow.busySeats.length / this.seats.length : 0; }
+
   /** Who seated and cleared today: you or your staff. */
   get hostStats(): HostStats { return this.flow.hostStats; }
 

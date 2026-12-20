@@ -4,13 +4,14 @@ import { Hud, inspectionCard, requestBubble, summaryCard, type View } from "@/fe
 import { MapScene } from "@/features/map-view";
 import {
   ALL_CITIES, REQUEST_INFO, actOneComplete, addNews, autoPrep, claimGoals, claimTrophies, closeDay, createGame, franchiseUnlocked, lossOf, parseSave, planDay,
-  planRequests, rollForecast, settleRequests, topProblem, addHosting, workingStoves, floorHelp,
+  planRequests, rollForecast, settleRequests, topProblem, addHosting, workingStoves, floorHelp, dateOf, rushAt,
   type CommandResult, type DayResult, type GameState, type Prep, type ServiceRequest, type Speed,
 } from "@/features/restaurant";
 import { RestaurantScene, type CrowdPlan, type HostEvent } from "@/features/restaurant-view";
 import { REQUEST_LINES, pick } from "@/features/dialogue";
 import { mathRng, type Rng } from "@/lib/rng";
 import { Sound } from "@/lib/sound";
+import { Ambience } from "@/lib/ambience";
 import { readJson, writeJson } from "@/lib/storage";
 
 const HOW_TO_PLAY = `<h2>How to play</h2>
@@ -54,10 +55,14 @@ export class GameController {
   /** Requests that actually popped up; ones that never got a turn on screen don't count against you. */
   private shown = new Set<number>();
   private lastWalkoutToast = 0;
+  private readonly ambience: Ambience;
+  private rush?: "lunch" | "dinner";
+  private lastAmbience = 0;
 
   constructor(worldRoot: HTMLElement, hudRoot: HTMLElement, private readonly rng: Rng = mathRng) {
     this.worldRoot = worldRoot;
     this.sound = new Sound(false);
+    this.ambience = new Ambience(this.sound);
     this.scene = new RestaurantScene(worldRoot, rng, { onPaid: (amount, inspector) => this.onPaid(amount, inspector), onHost: (e) => this.onHost(e) });
     this.hud = new Hud(hudRoot, {
       state: () => this.state,
@@ -166,6 +171,7 @@ export class GameController {
       // Only people you've hired help on the floor; you're always fastest.
       help: floorHelp(s),
       menu: s.dishes,
+      kind: dateOf(day.day).kind,
       special: day.special,
       // More stoves, better gear and rested chefs cook each table's order faster.
       cookSeconds: (DAY_SECONDS / 180) * Math.max(3, 13 - workingStoves(s) * 1.6 - s.gearLevel * 1.2) * floorHelp(s).cook,
@@ -310,9 +316,28 @@ export class GameController {
     }
     const progress = Math.min(1, this.dayClock / DAY_SECONDS);
     this.hud.frame(progress);
+    this.updateRush(progress);
+    if (now - this.lastAmbience > 150) {
+      this.lastAmbience = now;
+      this.ambience.update({ open: !!this.today && this.hud.currentView === "restaurant", busy: this.scene.busyFraction, progress, rain: this.today?.mishap?.kind === "typhoon" });
+    }
     this.scene.frame(now, gameDt, progress);
     this.map?.frame(now);
     requestAnimationFrame((t) => this.frame(t));
+  }
+
+  /** Rings the kitchen bell when a lunch or dinner rush starts, and shows the badge by the clock. */
+  private updateRush(progress: number): void {
+    const rush = this.today ? rushAt(progress) : undefined;
+    if (rush === this.rush) return;
+    this.rush = rush;
+    this.hud.setRush(rush);
+    if (!rush || !this.today) return;
+    this.sound.play("bell");
+    const weekend = dateOf(this.today.day).kind === "weekend";
+    this.hud.toast(rush === "lunch"
+      ? (weekend ? "Lunch rush! Families are coming in." : "Lunch rush! The office crowd is here.")
+      : (weekend ? "Dinner rush! Weekend barkadas and families, get ready!" : "Dinner rush! Everyone's off work and hungry."), "good");
   }
 
   // ---------- live requests ----------

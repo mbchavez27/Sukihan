@@ -2,7 +2,7 @@ import { getDish, type DishId } from "@/features/game-data";
 import { foodImg } from "@/features/food-art";
 import { LINES } from "@/features/dialogue";
 import {
-  MAX_SKILL, PALENGKE_COST, PRICE_LEVELS, REQUEST_INFO, chefClassCost, expectedTomorrow, isTired, menuAverages, platesAvailable, specialBoost, suggestedPlates,
+  MAX_SKILL, PALENGKE_COST, PRICE_LEVELS, dateOf, dayNote, monthName, REQUEST_INFO, chefClassCost, expectedTomorrow, isTired, menuAverages, platesAvailable, specialBoost, suggestedPlates,
   type Chef, type DayResult, type GameState, type Prep, type ServiceRequest,
 } from "@/features/restaurant";
 import { peso, signedPeso } from "@/lib/format";
@@ -53,7 +53,8 @@ export function prepCard(s: GameState, prep: Prep): string {
   const guests = Math.round(expectedTomorrow(s, prep.special, prep.price));
   const weather = s.forecast?.kind === "typhoon"
     ? `<p class="forecast bad"><b>Typhoon ${esc(s.forecast.name)} today.</b> Most people will stay home. Cook less!</p>`
-    : `<p class="forecast">Sunny${(s.day + 1) % 7 === 5 || (s.day + 1) % 7 === 6 ? ", and it's the weekend" : ""}. About <b>${guests}</b> hungry people today.</p>`;
+    : `<p class="forecast">Sunny. About <b>${guests}</b> hungry people today.</p>`;
+  const note = dayNote(s.day + 1);
   const specials = s.dishes.map((id) => {
     const tired = id === s.lastSpecial && s.specialStreak >= 1;
     return `<button class="dish-chip ${prep.special === id ? "on" : ""}" data-prep="special" data-dish="${id}" aria-pressed="${prep.special === id}">${foodImg(id, 48)}<span>${esc(getDish(id).name)}</span>${tired ? "<small>again?</small>" : ""}</button>`;
@@ -68,7 +69,7 @@ export function prepCard(s: GameState, prep: Prep): string {
   const cost = Math.round(prep.plates * menuAverages(s).cost * (market === "palengke" ? PALENGKE_COST : 1));
   const suggestion = Math.min(suggestedPlates(s, prep.special, prep.price), max);
   return `
-    <h2>Good morning! Day ${s.day + 1}</h2><p class="greeting">${esc(dayLine(LINES.morning, s.day))}</p>${weather}
+    <h2>Good morning!</h2><p class="prep-date"><b>${esc(dateOf(s.day + 1).long)}</b> · Day ${s.day + 1}</p><p class="greeting">${esc(dayLine(LINES.morning, s.day))}</p>${weather}${note ? `<p class="day-note">${esc(note)}</p>` : ""}
     <h3>Today's special</h3><div class="dish-chips">${specials}</div>${boredom}
     <h3>Prices</h3><div class="prices">${prices}</div>
     <h3>Buy ingredients at</h3>
@@ -129,4 +130,37 @@ export function serviceLines(r: DayResult): string {
   if (sv.handled + sv.missed === 0) return prep + host;
   const money = sv.tips - sv.comps - sv.repairs - sv.refunds;
   return `${prep}${host}<div class="ledger"><span>Floor: handled ${sv.handled} of ${sv.handled + sv.missed}${sv.walkouts ? ` · ${sv.walkouts} walked out` : ""}${sv.repairs ? " · fire damage" : ""}</span><b class="${money < 0 ? "bad" : "money"}">${signedPeso(money)}</b></div>`;
+}
+
+/**
+ * The calendar: this month as a grid. Past days are tinted by profit, today is circled, and paydays,
+ * holidays and weekends are marked so you can plan prep and staff around them.
+ */
+export function calendarPanel(s: GameState): string {
+  const today = dateOf(s.day + 1);
+  const results = new Map(s.history.map((h) => [h.day, h]));
+  // Find day numbers for the 1st of this month and how many days it has.
+  const firstDay = today.day - (today.date - 1);
+  const daysInMonth = new Date(Date.UTC(today.year, today.month + 1, 0)).getUTCDate();
+  const lead = dateOf(firstDay).weekday;
+  const cells: string[] = Array.from({ length: lead }, () => '<span class="cal-cell empty"></span>');
+  for (let i = 0; i < daysInMonth; i++) {
+    const day = firstDay + i;
+    const d = dateOf(day), r = results.get(day);
+    const cls = ["cal-cell", d.kind === "weekend" ? "weekend" : "", day === today.day ? "today" : "", day < 1 ? "before" : "", r ? (r.profit >= 0 ? "good" : "bad") : ""].join(" ");
+    const marks = `${d.payday ? '<i class="pay" title="Payday">₱</i>' : ""}${d.holiday ? '<i class="hol" title="Holiday">★</i>' : ""}`;
+    const label = `${d.long}${d.payday ? ", payday" : ""}${d.holiday ? `, ${d.holiday}` : ""}${r ? `, profit ${signedPeso(r.profit)}` : ""}`;
+    cells.push(`<span class="${cls}" aria-label="${esc(label)}"><b>${d.date}</b>${marks}${r ? `<small>${r.profit >= 0 ? "+" : "−"}${peso(Math.abs(r.profit)).replace("₱", "")}</small>` : ""}</span>`);
+  }
+  const upcoming: string[] = [];
+  for (let day = today.day; day < today.day + 21 && upcoming.length < 6; day++) {
+    const d = dateOf(day);
+    if (d.holiday || d.payday) upcoming.push(`<li><b>${esc(d.label)}</b> ${esc([d.holiday, d.payday ? "Payday" : ""].filter(Boolean).join(" + "))}<span>${d.holiday ? "+25% guests" : ""}${d.holiday && d.payday ? ", " : ""}${d.payday ? "+15% guests" : ""}</span></li>`);
+  }
+  const week = ["S", "M", "T", "W", "T", "F", "S"].map((w) => `<span class="cal-head">${w}</span>`).join("");
+  return sheet("Calendar", `
+    <div class="cal-grid">${week}${cells.join("")}</div>
+    <p class="hint">Weekdays bring office workers and a big lunch rush. Weekends bring families, bigger groups and a big dinner rush (+15% guests). <i class="pay">₱</i> payday +15%, <i class="hol">★</i> holiday +25%.</p>
+    <h3>Coming up</h3><ul class="cal-up">${upcoming.join("") || "<li>Nothing special in the next three weeks.</li>"}</ul>`,
+    `${monthName(today.month)} ${today.year} · Day ${today.day}`);
 }

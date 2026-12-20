@@ -1,10 +1,10 @@
 import { isCityId, type CityId } from "@/features/game-data";
 import {
   ALL_CITIES, MAX_SPOONS, bookInspector, daysLeft, buy, currentGoal, franchiseUnlocked, isItemKey, isShopTab, letGo, openFranchise, spoonCheck, stageOf,
-  trainFranchisees, callBack, restChef, trainChef, autoPrep,
+  trainFranchisees, callBack, restChef, trainChef, autoPrep, dateOf,
   type CommandResult, type GameState, type ItemKey, type NewsItem, type Prep, type Problem, type ShopTab, type Speed,
 } from "@/features/restaurant";
-import { clockTime, kitchenPanel, prepCard, updatePrep } from "./manager";
+import { calendarPanel, clockTime, kitchenPanel, prepCard, updatePrep } from "./manager";
 import { peso, pesoExact, signedPeso } from "@/lib/format";
 import { Dialog } from "./components/dialog";
 import { confetti } from "./components/confetti";
@@ -39,6 +39,7 @@ type Sheet =
   | { readonly kind: "spoons" }
   | { readonly kind: "franchise" }
   | { readonly kind: "kitchen" }
+  | { readonly kind: "calendar" }
   | { readonly kind: "city"; readonly city: CityId };
 
 const SPEED_BUTTONS: ReadonlyArray<readonly [Speed, "pause" | "play" | "fast", string]> = [[0, "pause", "Pause"], [1, "play", "Play"], [2, "fast", "Fast"]];
@@ -53,13 +54,13 @@ export class Hud {
   private interacting = false;
   private lastNews?: NewsItem;
   private readonly root: HTMLElement;
-  private readonly el: Record<"brand" | "stars" | "place" | "goal" | "fame" | "cash" | "today" | "clock" | "speeds" | "panel" | "toasts" | "chika" | "actions" | "mute" | "time" | "pixel", HTMLElement>;
+  private readonly el: Record<"brand" | "stars" | "place" | "goal" | "fame" | "cash" | "today" | "clock" | "speeds" | "panel" | "toasts" | "chika" | "actions" | "mute" | "time" | "pixel" | "rush", HTMLElement>;
 
   constructor(root: HTMLElement, private readonly host: HudHost) {
     this.root = root;
     root.innerHTML = skeleton();
     const q = (sel: string) => { const n = root.querySelector<HTMLElement>(sel); if (!n) throw new Error(`HUD element missing: ${sel}`); return n; };
-    this.el = { brand: q("#hud-brand"), stars: q("#hud-stars"), place: q("#hud-place"), goal: q("#hud-goal"), fame: q("#hud-fame"), cash: q("#hud-cash"), today: q("#hud-today"), clock: q("#hud-clock-arc"), speeds: q("#hud-speeds"), panel: q("#hud-panel"), toasts: q("#hud-toasts"), chika: q("#hud-chika"), actions: q("#hud-actions"), mute: q("#hud-mute"), time: q("#hud-time"), pixel: q("#hud-pixel") };
+    this.el = { brand: q("#hud-brand"), stars: q("#hud-stars"), place: q("#hud-place"), goal: q("#hud-goal"), fame: q("#hud-fame"), cash: q("#hud-cash"), today: q("#hud-today"), clock: q("#hud-clock-arc"), speeds: q("#hud-speeds"), panel: q("#hud-panel"), toasts: q("#hud-toasts"), chika: q("#hud-chika"), actions: q("#hud-actions"), mute: q("#hud-mute"), time: q("#hud-time"), pixel: q("#hud-pixel"), rush: q("#hud-rush") };
     this.dialog = new Dialog(root, (open) => host.onDialogChange(open));
     this.bubble = document.createElement("button");
     this.bubble.className = "problem-bubble";
@@ -121,7 +122,9 @@ export class Hud {
     this.el.brand.textContent = s.brand;
     this.el.stars.innerHTML = `${stars(s.rating)} <b>${s.rating.toFixed(1)}</b>`;
     this.el.stars.closest(".brand-card")?.classList.toggle("danger", s.lowStarDays > 0);
-    this.el.place.textContent = `${stageOf(s.stage).name} · Day ${s.day + 1}`;
+    const today = dateOf(s.day + 1);
+    this.el.place.textContent = `${stageOf(s.stage).name} · ${today.label}`;
+    this.el.place.classList.toggle("special", today.kind === "weekend" || today.payday || !!today.holiday);
     this.el.fame.textContent = String(Math.round(s.fame));
     this.updateCash(s.cash, todayEarned);
     this.el.cash.classList.toggle("bad", s.cash < 0);
@@ -140,6 +143,12 @@ export class Hud {
     this.el.clock.style.strokeDashoffset = String(100 - dayProgress * 100);
     const t = clockTime(dayProgress);
     if (this.el.time.textContent !== t) this.el.time.textContent = t;
+  }
+
+  /** The "Lunch rush" / "Dinner rush" badge by the clock. */
+  setRush(rush: "lunch" | "dinner" | undefined): void {
+    this.el.rush.hidden = !rush;
+    this.el.rush.textContent = rush === "lunch" ? "Lunch rush" : rush === "dinner" ? "Dinner rush" : "";
   }
 
   /** The morning card. Calls `onOpen` with the plan when the player opens the doors. */
@@ -259,6 +268,7 @@ export class Hud {
         case "spoons": return spoonsPanel(s);
         case "franchise": return franchisePanel(s);
         case "kitchen": return kitchenPanel(s, this.host.dayRunning());
+        case "calendar": return calendarPanel(s);
         case "city": return cityPanel(s, sh.city);
       }
     })();
@@ -279,7 +289,7 @@ export class Hud {
         const want = d.sheet;
         if (this.sheet.kind === want) return this.setSheet({ kind: "none" });
         if (want === "shop") { const c = this.host.state(); const t = c && coachTarget(c); return this.openShop(this.problem?.fix.kind === "shop" ? this.problem.fix.tab : t?.tab ?? "tables"); }
-        if (want === "goals" || want === "news" || want === "spoons" || want === "kitchen") { if (want === "spoons") this.showView("restaurant"); return this.setSheet({ kind: want }); }
+        if (want === "goals" || want === "news" || want === "spoons" || want === "kitchen" || want === "calendar") { if (want === "spoons") this.showView("restaurant"); return this.setSheet({ kind: want }); }
         return;
       }
       case "open-map": this.showView("map"); return this.setSheet({ kind: "franchise" });
@@ -307,7 +317,7 @@ function skeleton(): string {
   const speeds = SPEED_BUTTONS.map(([sp, ic, label]) => `<button data-action="speed" data-speed="${sp}" aria-label="${label}">${icon(ic)}</button>`).join("");
   return `
   <div class="hud-top">
-    <div class="hud-card brand-card"><b id="hud-brand"></b><div id="hud-stars" class="stars-row"></div><small id="hud-place"></small></div>
+    <div class="hud-card brand-card"><b id="hud-brand"></b><div id="hud-stars" class="stars-row"></div><button id="hud-place" class="date-btn" data-action="sheet" data-sheet="calendar" aria-label="Open the calendar"></button></div>
     <div class="hud-card goal-card" id="hud-goal" aria-live="polite"></div>
     <div class="hud-side"><div class="hud-card fame-card" title="Fame: how many people know you">${icon("fame")}<b id="hud-fame"></b><small>fame</small></div>
       <div class="hud-settings"><button id="hud-pixel" data-action="pixel" aria-label="Pixel art look">${icon("pixel")}</button><button id="hud-mute" data-action="mute" aria-label="Sound on or off"></button></div></div>
@@ -318,7 +328,7 @@ function skeleton(): string {
   <div class="hud-bottom">
     <div class="hb-money"><b id="hud-cash"></b><small id="hud-today"></small></div>
     <nav class="hb-actions" id="hud-actions" aria-label="Main"></nav>
-    <div class="hb-time"><svg class="clock" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="15.9" pathLength="100" class="clock-bg"/><circle id="hud-clock-arc" cx="18" cy="18" r="15.9" pathLength="100" class="clock-arc"/></svg><b class="clock-time" id="hud-time">10:00 AM</b>
+    <div class="hb-time"><svg class="clock" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="15.9" pathLength="100" class="clock-bg"/><circle id="hud-clock-arc" cx="18" cy="18" r="15.9" pathLength="100" class="clock-arc"/></svg><b class="clock-time" id="hud-time">10:00 AM</b><span class="rush-badge" id="hud-rush" hidden></span>
       <div class="speeds" id="hud-speeds">${speeds}</div></div>
   </div>`;
 }

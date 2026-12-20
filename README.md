@@ -128,3 +128,10 @@ street around you has shophouses, apartments, power lines, traffic and people (`
 Static models are baked (`bake` in `models/kit.ts`): every plain mesh under a table, a room, a person or the whole street block
 is merged into one mesh with per-vertex colours. Moving parts are marked with `keepLive` (heads, plates, doors, fan heads, fish, lamp bulbs).
 A busy fine-dining day went from ~2,600 draw calls to ~500. Shadows use plain PCF at 1024. Open the game with `?perf` to see fps and draw calls.
+
+## Calendar, rushes and sound
+
+- **Calendar** (`domain/calendar.domain.ts`): day 1 is Monday, 4 January 2027, and every day is a real date. Tap the date under your restaurant's name for the month view: past days tinted by profit, paydays (₱, the 15th and the last day of the month, +15% guests), holidays (★, +25%), and weekends (+15%).
+- **Weekday vs weekend:** weekdays bring office workers (big lunch rush around noon, mostly solo diners and pairs); weekends bring families and barkadas (later lunch, big dinner rush around 6 PM, bigger groups).
+- **Rushes:** a "Lunch rush" / "Dinner rush" badge by the clock, with the kitchen bell and a toast when one starts.
+- **City sounds** (`lib/ambience.ts`): synthesized from noise. Traffic rumble, the murmur of diners (louder when full), kitchen sizzle, rain in a typhoon, jeepney horns, tricycles putt-putting past, morning birds, evening crickets, pans clanking. Mute turns it all off.

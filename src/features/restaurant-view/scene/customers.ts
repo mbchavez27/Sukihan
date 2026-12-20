@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { CSS2DObject } from "three/examples/jsm/renderers/CSS2DRenderer.js";
 import { between, pickOne, pickWeighted, type Rng } from "@/lib/rng";
-import { rushTime, type FloorHelp } from "@/features/restaurant";
+import { partySizes, rushTime, type DayKind, type FloorHelp } from "@/features/restaurant";
 import { getDish, type DishId } from "@/features/game-data";
 import { foodImg } from "@/features/food-art";
 import { say, type LineKind } from "@/features/dialogue";
@@ -29,6 +29,8 @@ export interface CrowdPlan {
   readonly special?: DishId;
   /** Game seconds the kitchen needs for one table's order. */
   readonly cookSeconds: number;
+  /** Weekdays: a lunch rush of office workers. Weekends: families and a big dinner rush. */
+  readonly kind: DayKind;
 }
 
 export interface Payment { readonly amount: number; readonly at: THREE.Vector3; readonly happy: boolean; readonly inspector: boolean }
@@ -85,8 +87,6 @@ export const MAX_LINE = 8;
 
 const SPEECH_SECONDS = 2.6;
 
-/** [weight, size]: mostly pairs, some solo diners and barkadas of four. */
-const PARTY_SIZES: ReadonlyArray<readonly [number, number]> = [[0.22, 1], [0.42, 2], [0.14, 3], [0.22, 4]];
 
 function faceTexture(color: string, smile: boolean): THREE.SpriteMaterial {
   const c = document.createElement("canvas");
@@ -209,11 +209,12 @@ export class CustomerFlow {
     this.clearTags.clear();
     this.syncPlates();
     // People come in two waves, lunch and dinner. Nobody new after ~8:30 PM.
-    const when = () => Math.min(rushTime(this.rng), 0.8) * plan.dayLength;
+    const when = () => Math.min(rushTime(this.rng, plan.kind), 0.8) * plan.dayLength;
+    const sizes = partySizes(plan.kind);
     const group = (people: number, lost: boolean) => {
       const out: Array<{ at: number; size: number; lost: boolean; happy: boolean }> = [];
       for (let left = people; left > 0;) {
-        const size = Math.min(left, pickWeighted(this.rng, PARTY_SIZES) ?? 2);
+        const size = Math.min(left, pickWeighted(this.rng, sizes) ?? 2);
         out.push({ at: when(), size, lost, happy: !lost && this.rng() < plan.happyChance });
         left -= size;
       }

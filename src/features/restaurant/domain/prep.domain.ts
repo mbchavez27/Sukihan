@@ -2,6 +2,7 @@ import { getDish, type DishId } from "@/features/game-data";
 import { pickOne, type Rng } from "@/lib/rng";
 import type { GameState, Market, Mishap, PriceLevel } from "../state/game-state";
 import { capacity, expectedDemand, maxServed } from "./restaurant.domain";
+import { dayDemandFactor } from "./calendar.domain";
 
 /** The morning plan: how many plates to cook, and which dish to push on the chalkboard. */
 export interface Prep {
@@ -22,7 +23,6 @@ export const PRICE_LEVELS: Readonly<Record<PriceLevel, { readonly label: string;
 export const PALENGKE_COST = 0.8;
 export const PALENGKE_TASTE = 0.06;
 
-export const WEEKEND_BOOST = 1.15;
 export const TYPHOON_DEMAND = 0.35;
 const TYPHOON_CHANCE = 0.04;
 const FIRST_FORECAST_DAY = 6;
@@ -30,7 +30,6 @@ const SPECIAL_BOOST = 0.1;
 const SPECIAL_FATIGUE = 0.35;
 const TYPHOONS = ["Ambo", "Butchoy", "Carina", "Dindo", "Enteng", "Ferdie", "Gener", "Helen", "Igme", "Julian", "Kristine", "Leon", "Marce", "Nika", "Ofel", "Pepito"] as const;
 
-export const isWeekend = (day: number): boolean => day % 7 === 5 || day % 7 === 6;
 
 /** Rolls tomorrow's weather the evening before, so the player can prep for it. */
 export function rollForecast(s: GameState, rng: Rng): void {
@@ -42,7 +41,7 @@ export const weatherFactor = (forecast: Mishap | undefined): number => (forecast
 
 /** How many people will probably come tomorrow, before luck. */
 export function expectedTomorrow(s: GameState, special?: DishId, price: PriceLevel = s.priceLevel): number {
-  return PRICE_LEVELS[price].demand * expectedDemand(s) * (isWeekend(s.day + 1) ? WEEKEND_BOOST : 1) * weatherFactor(s.forecast) * (1 + specialBoost(s, special));
+  return PRICE_LEVELS[price].demand * expectedDemand(s) * dayDemandFactor(s.day + 1) * weatherFactor(s.forecast) * (1 + specialBoost(s, special));
 }
 
 /** Plates to cook with a little cushion, never more than the restaurant can actually serve. */

@@ -1,4 +1,4 @@
-import { clamp } from "@/lib/format";
+import { dateOf, rushTime } from "./calendar.domain";
 import type { Rng } from "@/lib/rng";
 import type { DayResult, GameState, ServiceReport } from "../state/game-state";
 
@@ -31,13 +31,6 @@ export const REQUEST_INFO: Readonly<Record<RequestKind, RequestInfo>> = {
 
 const MAX_REQUESTS = 18;
 
-/** Lunch around noon and dinner around 6 PM (a day runs 10 AM to 10 PM), with walk-ins all day. */
-export function rushTime(rng: Rng): number {
-  const r = rng();
-  const centre = r < 0.42 ? 0.17 : r < 0.82 ? 0.68 : 0.03 + rng() * 0.8;
-  const spread = (rng() + rng() + rng() - 1.5) * 0.1;
-  return clamp(centre + spread, 0.02, 0.88);
-}
 
 /** Works out the day's requests at opening time. More customers and weaker spots mean more of them. */
 export function planRequests(s: GameState, day: DayResult, rng: Rng): ServiceRequest[] {
@@ -50,7 +43,8 @@ export function planRequests(s: GameState, day: DayResult, rng: Rng): ServiceReq
     ["fire", rng() < (s.gearLevel === 0 ? 0.14 : 0.08) && n > 0 ? 1 : 0],
     ["vip", s.fame > 40 && rng() < 0.14 ? 1 : 0],
   ];
-  const list = counts.flatMap(([kind, c]) => Array.from({ length: c }, () => ({ kind, at: rushTime(rng) })));
+  const when = dateOf(day.day).kind;
+  const list = counts.flatMap(([kind, c]) => Array.from({ length: c }, () => ({ kind, at: rushTime(rng, when) })));
   // Keep the day playable: shuffle and trim to a cap, then sort by time.
   for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [list[i], list[j]] = [list[j] as typeof list[number], list[i] as typeof list[number]]; }
   return list.slice(0, MAX_REQUESTS).sort((a, b) => a.at - b.at).map((r, id) => ({ ...r, id }));
