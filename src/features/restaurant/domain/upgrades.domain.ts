@@ -4,7 +4,7 @@ import type { StageLevel } from "./stages";
  * Small, affordable things to buy between the big upgrades. Each one changes how service plays,
  * so there's always something worth saving for.
  */
-export type UpgradeId = "bench" | "tv" | "qr" | "pressure" | "bell" | "karaoke" | "host";
+export type UpgradeId = "bench" | "tv" | "qr" | "pressure" | "bell" | "karaoke" | "host" | "guard";
 export type UpgradeTab = "tables" | "kitchen" | "staff" | "decor";
 
 export interface Upgrade {
@@ -19,6 +19,7 @@ export interface Upgrade {
 
 export const UPGRADES: ReadonlyArray<Upgrade> = [
   { id: "host", tab: "staff", name: "Hire a receptionist", effect: "Seats waiting groups for you when you're busy. You're still faster", price: 3500, dailyCost: 450, minStage: 0 },
+  { id: "guard", tab: "staff", name: "Hire a security guard", effect: "Stands at the door. Nobody leaves without paying the bill", price: 8000, dailyCost: 550, minStage: 2 },
   { id: "bench", tab: "tables", name: "Waiting bench", effect: "Groups in line stay patient 30% longer", price: 1800, dailyCost: 0, minStage: 0 },
   { id: "qr", tab: "tables", name: "GCash QR stand", effect: "Easy pay: bills are 4% bigger", price: 2500, dailyCost: 0, minStage: 0 },
   { id: "bell", tab: "kitchen", name: "Bell at the window", effect: "Ding! Servers carry plates out sooner", price: 2200, dailyCost: 0, minStage: 0 },
@@ -50,6 +51,8 @@ export interface FloorHelp {
   readonly patience: number;
   /** Cooking time multiplier. */
   readonly cook: number;
+  /** A guard at the door: groups tired of waiting for the bill still pay before leaving. */
+  readonly guard: boolean;
 }
 
 export function floorHelp(s: { readonly upgrades: ReadonlyArray<UpgradeId>; readonly servers: number; readonly cleaners: number }): FloorHelp {
@@ -61,5 +64,6 @@ export function floorHelp(s: { readonly upgrades: ReadonlyArray<UpgradeId>; read
     clear: s.cleaners > 0 ? Math.sqrt(s.cleaners) * 1.3 : servers * 0.6,
     patience: 1 + (hasUpgrade(s, "bench") ? 0.3 : 0) + (hasUpgrade(s, "tv") ? 0.3 : 0),
     cook: hasUpgrade(s, "pressure") ? 0.75 : 1,
+    guard: hasUpgrade(s, "guard"),
   };
 }

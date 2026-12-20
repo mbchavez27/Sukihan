@@ -15,7 +15,7 @@ import { readJson, writeJson } from "@/lib/storage";
 
 const HOW_TO_PLAY = `<h2>How to play</h2>
   <p><b>Every morning</b>, pick a special and how much food to cook.</p>
-  <p><b>You run the floor.</b> Tap a waiting group, then a table that fits. Tap <b>Order</b>, then <b>Serve</b> when the plate is ready, then <b>Clear</b>. Nobody helps until you hire them, and guests who wait too long leave without paying.</p>
+  <p><b>You run the floor.</b> Tap a waiting group, then a table that fits. Tap <b>Order</b>, then <b>Serve</b> when the plate is ready, then <b>Bill</b> to get paid, then <b>Clear</b>. Nobody helps until you hire them, and guests who wait too long leave without paying.</p>
   <p><b>During service</b>, bubbles pop up: complaints, spills, plates waiting, fires, VIPs. <b>Tap them before the ring runs out.</b></p>
   <p><b>After closing</b>, use Shop to grow. Follow the goal at the top. Your dream: three Golden Spoons.</p>`;
 const TRACKS_OPEN = `<h2>Two trophy tracks are open!</h2>
@@ -51,6 +51,8 @@ export class GameController {
   private live = new Map<number, { left: number; el: HTMLElement }>();
   private handled = new Set<number>();
   private missed = new Set<number>();
+  /** Requests that actually popped up; ones that never got a turn on screen don't count against you. */
+  private shown = new Set<number>();
   private lastWalkoutToast = 0;
 
   constructor(worldRoot: HTMLElement, hudRoot: HTMLElement, private readonly rng: Rng = mathRng) {
@@ -147,6 +149,7 @@ export class GameController {
     this.requests = planRequests(s, day, this.rng);
     this.handled = new Set();
     this.missed = new Set();
+    this.shown = new Set();
     this.scene.clearRequests();
     this.live.clear();
     this.scene.sync(s, day.chefsOff.map((c) => c.id));
@@ -179,7 +182,7 @@ export class GameController {
     if (!s || !day) return;
     this.onPaid(this.scene.closeUp(), false);
     for (const id of [...this.live.keys()]) this.missRequest(id, false);
-    const service = addHosting(settleRequests(s, day, this.requests, this.handled), this.scene.hostStats, day);
+    const service = addHosting(settleRequests(s, day, this.requests.filter((r) => this.shown.has(r.id)), this.handled), this.scene.hostStats, day);
     this.requests = [];
     this.hud.setServiceMode(false);
     const actOneBefore = actOneComplete(s);
@@ -318,7 +321,10 @@ export class GameController {
   private tickRequests(realDt: number): void {
     const progress = this.dayClock / DAY_SECONDS;
     for (const r of this.requests) {
-      if (r.at > progress || this.live.has(r.id) || this.handled.has(r.id) || this.missed.has(r.id)) continue;
+      if (r.at > progress || this.shown.has(r.id)) continue;
+      // Phones show fewer bubbles at once; the rest wait for a free spot.
+      if (this.live.size >= (innerWidth < 600 ? 2 : 4)) break;
+      this.shown.add(r.id);
       const el = requestBubble(r);
       el.addEventListener("click", (e) => { e.stopPropagation(); this.handleRequest(r.id); });
       this.scene.addRequest(r.id, r.kind, el);
@@ -335,7 +341,7 @@ export class GameController {
   }
 
   private onHost(e: HostEvent): void {
-    const sounds: Record<HostEvent, Parameters<Sound["play"]>[0]> = { select: "tap", seat: "buy", order: "tap", ready: "tap", serve: "buy", clear: "coin", wrong: "fail", walkout: "grumble" };
+    const sounds: Record<HostEvent, Parameters<Sound["play"]>[0]> = { select: "tap", seat: "buy", order: "tap", ready: "tap", serve: "buy", clear: "coin", wrong: "fail", walkout: "grumble", bill: "tap", paid: "coin" };
     this.sound.play(sounds[e]);
     // One walkout toast at a time is enough; the summary has the total.
     if (e === "walkout" && performance.now() - this.lastWalkoutToast > 8000) {

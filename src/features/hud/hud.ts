@@ -84,7 +84,12 @@ export class Hud {
   }
 
   /** During service the problem bubble shrinks to its title so requests stay in view. */
-  setServiceMode(on: boolean): void { this.bubble.classList.toggle("mini", on); }
+  setServiceMode(on: boolean): void {
+    this.bubble.classList.toggle("mini", on);
+    // The bubble lives in the 3D label layer, not under the HUD, so it carries its own flag.
+    this.bubble.classList.toggle("serving", on);
+    this.root.classList.toggle("serving", on);
+  }
 
   openShop(tab: ShopTab, highlight?: ItemKey): void {
     this.showView("restaurant");

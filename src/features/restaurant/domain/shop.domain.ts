@@ -173,6 +173,7 @@ function apply(s: GameState, key: ItemKey): void {
     s.upgrades = [...s.upgrades, id];
     if (id === "karaoke") s.fame += 12;
     if (id === "host") addNews(s, "A receptionist now greets guests at the door.", "good");
+    if (id === "guard") addNews(s, "A security guard now watches the door. Magandang araw, sir!", "good");
   }
 }
 

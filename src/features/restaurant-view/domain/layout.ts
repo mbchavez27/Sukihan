@@ -1,5 +1,12 @@
 import type { DecorId, StageLevel } from "@/features/restaurant";
 
+/**
+ * How far the middle of the road is from your front wall. The strip in between is sidewalk,
+ * where the line waits, so nobody queues on the asphalt.
+ */
+export const ROAD_OFFSET = 3.9;
+export const ROAD_WIDTH = 3.2;
+
 /** Free props that come with each kind of place. */
 export type PropKind = "ulam-board" | "a-frame" | "kaldero" | "fan" | "water" | "tricycle" | "bawal";
 
@@ -96,7 +103,8 @@ export function layoutFor(stage: 0 | 1 | 2 | 3): Layout {
 
 function propsFor(stage: StageLevel, width: number, back: number, front: number, wallZ: number): Layout["props"] {
   const left = -width / 2, right = width / 2;
-  const street = { kind: "tricycle" as const, x: left + 1.0, z: front + 2.3, rot: Math.PI / 2 };
+  // Parked at the curb, nose along the road.
+  const street = { kind: "tricycle" as const, x: left - 1.4, z: front + ROAD_OFFSET - ROAD_WIDTH / 2 - 0.5, rot: 0 };
   switch (stage) {
     case 0: return [
       { kind: "a-frame", x: left + 1.4, z: front + 0.35, rot: 0.2 },

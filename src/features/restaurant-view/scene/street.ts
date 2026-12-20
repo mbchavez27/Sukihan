@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { Layout } from "../domain/layout";
+import { ROAD_OFFSET, ROAD_WIDTH, type Layout } from "../domain/layout";
 import { createBackBuilding, createJeepney, createLamp, createProp, createShophouse, createTree } from "../models/carinderia";
 import { mat } from "../models/kit";
 import { createPerson } from "../models/people";
@@ -23,8 +23,18 @@ export class Street {
     this.group.clear();
     this.movers = [];
     this.bulbs = [];
-    const front = l.depth / 2, back = -l.depth / 2, roadZ = front + 1.4;
+    const front = l.depth / 2, back = -l.depth / 2, roadZ = front + ROAD_OFFSET;
 
+    // Sidewalk from the shop fronts to the curb, both sides of the road.
+    for (const [z0, z1] of [[front + 0.02, roadZ - ROAD_WIDTH / 2], [roadZ + ROAD_WIDTH / 2, roadZ + ROAD_WIDTH / 2 + 1.6]] as const) {
+      const walk = new THREE.Mesh(new THREE.BoxGeometry(2 * SPAN + 10, 0.12, z1 - z0), mat("#d9d2c2"));
+      walk.position.set(0, -0.06, (z0 + z1) / 2);
+      walk.receiveShadow = true;
+      this.group.add(walk);
+      const curb = new THREE.Mesh(new THREE.BoxGeometry(2 * SPAN + 10, 0.14, 0.12), mat("#b9b2a2"));
+      curb.position.set(0, -0.05, z0 === front + 0.02 ? z1 - 0.06 : z0 + 0.06);
+      this.group.add(curb);
+    }
     // Shophouses on both sides, fronts lined up with yours.
     for (const side of [-1, 1] as const) {
       for (let i = 0; i < 3; i++) {
@@ -69,7 +79,7 @@ export class Street {
       this.group.add(tree);
       for (const dx of [3.2, 12]) {
         const lamp = createLamp();
-        lamp.position.set(side * (l.width / 2 + dx), 0, front + 3.3);
+        lamp.position.set(side * (l.width / 2 + dx), 0, roadZ - ROAD_WIDTH / 2 - 0.25);
         lamp.rotation.y = Math.PI / 2;
         this.group.add(lamp);
         const bulb = lamp.userData.bulb as THREE.Mesh | undefined;
@@ -82,8 +92,8 @@ export class Street {
       const dir: 1 | -1 = i % 2 ? -1 : 1;
       const v = i % 3 === 2 ? createProp("tricycle") : createJeepney(i);
       v.position.set(-SPAN + ((i * 13) % (2 * SPAN)), 0, roadZ + (dir > 0 ? -0.75 : 0.75));
+      // Jeepneys and tricycles are both modelled nose-first along +x, so they only need flipping for the other lane.
       v.rotation.y = dir > 0 ? 0 : Math.PI;
-      if (i % 3 === 2) v.rotation.y += Math.PI / 2;
       this.group.add(v);
       this.movers.push({ obj: v, speed: 3.5 + (i % 3), dir });
     }
@@ -91,7 +101,8 @@ export class Street {
     for (let i = 0; i < 7; i++) {
       const p = createPerson("diner", 500 + i);
       const dir: 1 | -1 = i % 2 ? -1 : 1;
-      p.position.set(-SPAN + i * 8, 0, front + 3.0 + (i % 2) * 0.35);
+      // On the far sidewalk, so they never walk through your line.
+      p.position.set(-SPAN + i * 8, 0, roadZ + ROAD_WIDTH / 2 + 0.45 + (i % 2) * 0.6);
       p.rotation.y = dir > 0 ? Math.PI / 2 : -Math.PI / 2;
       this.group.add(p);
       this.movers.push({ obj: p, speed: 0.9 + (i % 3) * 0.2, dir });

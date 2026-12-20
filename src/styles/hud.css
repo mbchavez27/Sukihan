@@ -356,7 +356,7 @@ img.food-art { image-rendering: pixelated; image-rendering: crisp-edges; display
 .chef-info q { font-size: 11px; font-style: italic; color: #6b5a48; quotes: "“" "”"; }
 
 /* Orders: the table's Order button, the dish cooking, the plate waiting at the window */
-.order-tag, .serve-tag { pointer-events: auto; cursor: pointer; font: inherit; color: var(--ink); border: 2.5px solid var(--ink); box-shadow: 0 3px 0 var(--ink); }
+.order-tag, .serve-tag, .bill-tag { pointer-events: auto; cursor: pointer; font: inherit; color: var(--ink); border: 2.5px solid var(--ink); box-shadow: 0 3px 0 var(--ink); }
 .order-tag { --left: 1; position: relative; padding: 4px 10px 4px 30px; border-radius: 10px; background: #fff; animation: req-in .2s ease-out; }
 .order-tag b { font: 700 15px Kalam, cursive; }
 .order-tag .req-ring { left: 5px; width: 18px; height: 18px; margin-top: -9px; background: conic-gradient(var(--coral) calc(var(--left) * 360deg), #eee 0); }
@@ -424,3 +424,32 @@ button, [data-action], .party-tag, .seat-marker, .clear-tag, .order-tag, .serve-
 .hud-toasts { bottom: auto; top: calc(env(safe-area-inset-top) + 118px); }
 @media (max-width: 760px) { .hud-toasts { top: calc(env(safe-area-inset-top) + 205px); } }
 .sheet-open .hud-toasts { top: calc(env(safe-area-inset-top) + 12px); }
+
+/* Phones: keep the restaurant in view. Smaller top cards, and while serving no news ticker or problem banner. */
+@media (max-width: 600px) {
+  .brand-card { padding: 6px 10px; }
+  .brand-card b { font-size: 17px; }
+  .brand-card .stars-row { font-size: 11px; display: flex; gap: 4px; align-items: center; }
+  .brand-card .stars-row b { font-size: 13px; }
+  .brand-card small { font-size: 11px; }
+  .fame-card { padding: 4px 8px; } .fame-card b { font-size: 17px; } .fame-card svg { width: 16px; height: 16px; }
+  .hud-settings button { width: 34px; height: 34px; } .hud-settings svg { width: 17px; height: 17px; }
+  .goal-card { padding: 6px 8px; }
+  .track { padding: 4px 8px; } .track b { font-size: 13px; }
+  .track-hint { display: none; }
+  .hud-toasts { top: calc(env(safe-area-inset-top) + 150px); }
+  .serving .chika, .problem-bubble.serving { display: none; }
+  .req-bubble { max-width: 96px; padding: 3px 7px 3px 26px; }
+  .req-bubble .req-ring { width: 18px; height: 18px; margin-top: -9px; left: 4px; }
+  .party-tag { padding: 2px 8px 2px 26px; } .party-tag b { font-size: 15px; }
+  .party-tag .req-ring { width: 17px; height: 17px; margin-top: -8.5px; }
+  .speech { font-size: 11px; padding: 3px 7px; }
+  #hud-cash { font-size: 20px; } .hb-money small { font-size: 11px; }
+  .hb-time { padding: 4px 6px; } .speeds button { width: 40px; height: 38px; }
+}
+
+/* Waiting to pay */
+.bill-tag { --left: 1; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 3px 7px 2px; min-width: 44px; border-radius: 14px; background: #eaf7df; animation: req-in .2s ease-out, bob 1.2s ease-in-out infinite; }
+.bill-tag b { font-size: 16px; line-height: 1; } .bill-tag span { font-size: 9.5px; font-weight: 800; line-height: 1.1; }
+.bill-tag .req-ring { left: auto; right: -7px; top: -7px; margin: 0; width: 15px; height: 15px; border-width: 1.5px; background: conic-gradient(var(--good) calc(var(--left) * 360deg), #eee 0); }
+@media (pointer: coarse) { .bill-tag { min-height: 44px; } }

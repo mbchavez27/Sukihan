@@ -125,7 +125,7 @@ export function serviceLines(r: DayResult): string {
   if (!sv) return prep;
   const parties = sv.seatedByYou + sv.seatedByStaff;
   const mine = sv.seatedByYou + sv.orderedByYou + sv.servedByYou;
-  const host = parties ? `<div class="ledger"><span>Floor: you seated ${sv.seatedByYou}, took ${sv.orderedByYou} orders, served ${sv.servedByYou} of ${parties} groups${sv.clearedByYou ? `, cleared ${sv.clearedByYou} tables` : ""}</span><b>${mine / (parties * 3) >= 0.5 ? "★ nice" : "staff did most"}</b></div>` : "";
+  const host = parties ? `<div class="ledger"><span>Floor: you seated ${sv.seatedByYou}, took ${sv.orderedByYou} orders, served ${sv.servedByYou}, billed ${sv.billedByYou ?? 0} of ${parties} groups${sv.clearedByYou ? `, cleared ${sv.clearedByYou} tables` : ""}</span><b>${mine / (parties * 3) >= 0.5 ? "★ nice" : "staff did most"}</b></div>` : "";
   if (sv.handled + sv.missed === 0) return prep + host;
   const money = sv.tips - sv.comps - sv.repairs - sv.refunds;
   return `${prep}${host}<div class="ledger"><span>Floor: handled ${sv.handled} of ${sv.handled + sv.missed}${sv.walkouts ? ` · ${sv.walkouts} walked out` : ""}${sv.repairs ? " · fire damage" : ""}</span><b class="${money < 0 ? "bad" : "money"}">${signedPeso(money)}</b></div>`;

@@ -4,7 +4,7 @@ import { CSS2DObject, CSS2DRenderer } from "three/examples/jsm/renderers/CSS2DRe
 import type { DecorId, GameState, RequestKind, StageLevel } from "@/features/restaurant";
 import { peso } from "@/lib/format";
 import type { Rng } from "@/lib/rng";
-import { layoutFor, seatsFor, type Layout } from "../domain/layout";
+import { ROAD_OFFSET, ROAD_WIDTH, layoutFor, seatsFor, type Layout } from "../domain/layout";
 import { createRoom, createSign, createStall, type RoomStyle } from "../models/building";
 import { createDecor } from "../models/decor";
 import { createProp, createReception } from "../models/carinderia";
@@ -118,7 +118,7 @@ export class RestaurantScene {
     ground.rotation.x = -Math.PI / 2;
     ground.position.y = -0.12;
     ground.receiveShadow = true;
-    const road = new THREE.Mesh(new THREE.PlaneGeometry(120, 3.2), mat("#8e8a84"));
+    const road = new THREE.Mesh(new THREE.PlaneGeometry(120, ROAD_WIDTH), mat("#8e8a84"));
     road.rotation.x = -Math.PI / 2;
     road.position.set(0, -0.1, 0);
     road.receiveShadow = true;
@@ -171,7 +171,7 @@ export class RestaurantScene {
     if (tablesKey !== this.keys.tables) { this.keys.tables = tablesKey; this.buildFurniture(layout, s.tables, s.stoves, sameRoom); }
     const decorKey = s.decor.join(",");
     if (decorKey !== this.keys.decor) { this.keys.decor = decorKey; this.buildDecor(layout, s.decor); }
-    const staffKey = `${s.stage}|${s.stoves}|${s.servers}|${s.cleaners}|${s.headChef}|${s.upgrades.includes("host")}|${this.offToday.join(",")}`;
+    const staffKey = `${s.stage}|${s.stoves}|${s.servers}|${s.cleaners}|${s.headChef}|${s.upgrades.join(",")}|${this.offToday.join(",")}`;
     if (staffKey !== this.keys.staff) { this.keys.staff = staffKey; this.buildStaff(s); }
     this.cleanliness = s.cleanliness;
   }
@@ -288,7 +288,7 @@ export class RestaurantScene {
     const layout = layoutFor(stage);
     this.layout = layout;
     this.roomGroup.clear();
-    this.road.position.z = layout.depth / 2 + 1.4;
+    this.road.position.z = layout.depth / 2 + ROAD_OFFSET;
     this.roomGroup.add(stage === 0 ? createStall(layout.width, layout.depth) : createRoom(layout.width, layout.depth, ROOM_STYLES[stage]));
     this.kitchenDoor = undefined;
     if (layout.kitchenWall) {
@@ -425,6 +425,12 @@ export class RestaurantScene {
     this.servers = Array.from({ length: Math.min(10, s.servers) }, (_, i) => this.walker(this.addStaff(createPerson("server", 60 + i)), home(i, Math.min(10, s.servers)), true));
     this.cleaners = Array.from({ length: Math.min(8, s.cleaners) }, (_, i) =>
       this.walker(this.addStaff(createPerson("cleaner", 80 + i)), new THREE.Vector3((i % 2 ? 1 : -1) * (layout.width / 2 - 0.6), 0, (layout.kitchenWall?.z ?? 0) + 0.8 + i * 0.4)));
+    this.guard = undefined;
+    if (s.upgrades.includes("guard")) {
+      const guard = this.addStaff(createPerson("guard", 95));
+      guard.position.set(layout.door.x + 0.75, 0, layout.door.z + 0.35);
+      this.guard = guard;
+    }
     this.host = undefined;
     if (s.upgrades.includes("host")) {
       const r = receptionSpot(layout, s.stage);
@@ -475,6 +481,9 @@ export class RestaurantScene {
     ]);
     else cook.go([{ at: kitchenSide(l), dwell: 0.4, carry: true }]);
   }
+
+  /** The guard stands outside by the door, turning to watch whoever walks past. */
+  private guard?: THREE.Group;
 
   private addStaff(p: THREE.Group): THREE.Group {
     this.staff.add(p);
@@ -536,6 +545,7 @@ export class RestaurantScene {
         w.go([{ at: new THREE.Vector3((Math.random() - 0.5) * (l.width - 1.4), 0, (l.kitchenWall?.z ?? -l.depth / 2 + 2) + 0.8 + Math.random() * (l.depth / 2 - 1)), dwell: 1.5 }]);
       }
     });
+    if (this.guard) this.guard.rotation.y = Math.sin(t * 0.4) * 0.8;
     if (this.host) {
       this.host.update(dt);
       if (!this.host.busy) this.host.person.rotation.y = 0;
@@ -601,6 +611,7 @@ export class RestaurantScene {
     if (!parent) return;
     const { clientWidth: w, clientHeight: h } = parent;
     if (!w || !h) return;
+    this.flow.setCompact(w < 600);
     // Pixel mode draws the scene at a fraction of the screen and lets the browser scale it up without smoothing.
     this.renderer.setPixelRatio(this.pixelArt ? 1 / (w < 600 ? 2 : 3) : Math.min(window.devicePixelRatio, 2));
     this.renderer.domElement.style.imageRendering = this.pixelArt ? "pixelated" : "auto";

@@ -39,7 +39,7 @@ A day runs **10 AM to 10 PM**, about three minutes at normal speed (2-3× with F
 
 1. **Morning prep:** pick today's special (repeating it bores regulars). Buy ingredients at the **palengke** (fresh, 20% cheaper, limited stock) or the **supplier** (always enough, pricier). Then decide how many plates to cook. Too few and you sell out; too many and the food is wasted. The forecast warns you about typhoons.
 2. **Service:** customers come in a lunch rush and a dinner rush. Bubbles pop up over the restaurant (complaints, spills, plates waiting at the window, kitchen fires, VIPs, happy guests with tips). Tap them before the ring runs out.
-3. **Floor (Diner Dash style):** guests arrive in groups of 1–4 and wait at the door with a patience ring that turns yellow, then red. Too slow and they storm off without paying; a line of 8 scares newcomers away. Tap a group, then tap a table that fits (every third table is a two-top). Tap **Order** at the table; when the kitchen is done, the dish waits at the window, so tap **Serve**. After they eat, their dishes stay until you tap **Clear**. If you don't, staff seat and clear for you, just slower. Doing it yourself earns tips and stars. The bookkeeping lives in `features/restaurant-view/domain/host-stand.ts`.
+3. **Floor (Diner Dash style):** guests arrive in groups of 1–4 and wait at the door with a patience ring that turns yellow, then red. Too slow and they storm off without paying; a line of 8 scares newcomers away. Tap a group, then tap a table that fits (every third table is a two-top). Tap **Order** at the table; when the kitchen is done, the dish waits at the window, so tap **Serve**. After eating they ask for the bill: tap **💵 Bill** to get paid (a security guard makes sure nobody skips it). Their dishes stay until you tap **Clear**. If you don't, staff seat and clear for you, just slower. Doing it yourself earns tips and stars. The bookkeeping lives in `features/restaurant-view/domain/host-stand.ts`.
 4. **Kitchen:** each stove after your own comes with a named chef. Busy days tire them out, and exhausted chefs cook slowly and badly. Give them a day off, or send them to cooking class for a permanent skill boost.
 
 Rules live in `features/restaurant/domain/` (`prep`, `requests`, `chefs`). End-to-end tests build with `VITE_DAY_SECONDS=20` so a whole day fits in a test.
@@ -108,7 +108,7 @@ You're always faster than staff. Groups that wait too long in line, for an order
 **Fast** is 2×: guests lose patience twice as quickly while staff keep a human pace, so they fall behind.
 
 Cheaper upgrades fill the gap between big purchases: waiting bench and TV (patience), GCash QR stand (bigger bills),
-bell at the window (servers serve sooner), pressure cooker (faster cooking), karaoke (cozy and fame).
+bell at the window (servers serve sooner), pressure cooker (faster cooking), karaoke (cozy and fame), and a security guard for restaurants and fine dining.
 
 The reception changes with the place: Ate's cash box at the stall, Manang's cashier counter at the carinderia,
 a host stand at the restaurant and a maître d' podium in fine dining. Cooks walk to the fridge and carry plates

@@ -22,6 +22,7 @@ export const LINES = {
   leaveAngry: [
     "Ang tagal…", "Hindi na ako babalik.", "Matabang…", "Sayang pera.", "Grabe yung pila.", "Sa kabila na lang kami.",
   ],
+  billOut: ["Bill out po!", "Pa-bill na kami.", "Magkano lahat?", "Pakisingil na po.", "GCash po ba pwede?", "Hati-hati tayo, ha."],
   seatedFast: ["Ay, salamat!", "Ang bait ng host!", "Tara, upo na tayo.", "Finally, upuan!"],
   waitingLong: ["Ang tagal naman…", "Kuya, may upuan pa ba?", "Gutom na kami!", "Ilang minuto pa po?"],
   chefTired: ["Pagod na po ako, boss.", "Pahinga muna sana…", "Ang sakit na ng likod ko.", "Isa pang order, bibigay na ako."],

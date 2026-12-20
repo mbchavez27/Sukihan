@@ -15,6 +15,7 @@ export interface HostStats {
   readonly clearedByYou: number;
   readonly orderedByYou: number;
   readonly servedByYou: number;
+  readonly billedByYou: number;
   /** Guests who gave up on the line (too slow, or too long to join) and never paid. */
   readonly walkedOut: number;
 }
@@ -23,7 +24,7 @@ const FREE: TableState = { kind: "free" };
 
 export class HostStand {
   private states: TableState[];
-  private counts = { seatedByYou: 0, seatedByStaff: 0, clearedByYou: 0, orderedByYou: 0, servedByYou: 0, walkedOut: 0 };
+  private counts = { seatedByYou: 0, seatedByStaff: 0, clearedByYou: 0, orderedByYou: 0, servedByYou: 0, billedByYou: 0, walkedOut: 0 };
 
   constructor(private capacities: ReadonlyArray<number>) {
     this.states = capacities.map(() => FREE);
@@ -73,10 +74,12 @@ export class HostStand {
 
   walkout(people: number): void { this.counts.walkedOut += people; }
 
-  /** Taking an order or carrying out a plate: only counts who did it. */
-  record(step: "order" | "serve", by: Who): void {
+  /** Taking an order, carrying out a plate or collecting the bill: only counts who did it. */
+  record(step: "order" | "serve" | "bill", by: Who): void {
     if (by !== "you") return;
-    if (step === "order") this.counts.orderedByYou += 1; else this.counts.servedByYou += 1;
+    if (step === "order") this.counts.orderedByYou += 1;
+    else if (step === "serve") this.counts.servedByYou += 1;
+    else this.counts.billedByYou += 1;
   }
 
   /** Dirty tables your staff get to on their own after `after` seconds. */
@@ -93,6 +96,6 @@ export class HostStand {
   /** A fresh morning: every table clean, counts back to zero. */
   reset(): void {
     this.states = this.capacities.map(() => FREE);
-    this.counts = { seatedByYou: 0, seatedByStaff: 0, clearedByYou: 0, orderedByYou: 0, servedByYou: 0, walkedOut: 0 };
+    this.counts = { seatedByYou: 0, seatedByStaff: 0, clearedByYou: 0, orderedByYou: 0, servedByYou: 0, billedByYou: 0, walkedOut: 0 };
   }
 }

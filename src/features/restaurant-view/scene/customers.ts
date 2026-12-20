@@ -39,17 +39,17 @@ export interface StaffJob { readonly kind: "seat" | "order" | "serve" | "clear";
 export type KitchenEvent = "order" | "ready";
 
 /** Host-stand moments the controller turns into sounds. */
-export type HostEvent = "select" | "seat" | "clear" | "wrong" | "order" | "serve" | "ready" | "walkout";
+export type HostEvent = "select" | "seat" | "clear" | "wrong" | "order" | "serve" | "ready" | "walkout" | "bill" | "paid";
 
-/** queued → to-seat → ordering → cooking → ready (plate at the window) → eating → leaving. */
-type Phase = "arriving" | "queued" | "to-seat" | "ordering" | "cooking" | "ready" | "eating" | "leaving";
-const AT_TABLE: ReadonlyArray<Phase> = ["to-seat", "ordering", "cooking", "ready", "eating"];
+/** queued → to-seat → ordering → cooking → ready (plate at the window) → eating → bill (waiting to pay) → leaving. */
+type Phase = "arriving" | "queued" | "to-seat" | "ordering" | "cooking" | "ready" | "eating" | "bill" | "leaving";
+const AT_TABLE: ReadonlyArray<Phase> = ["to-seat", "ordering", "cooking", "ready", "eating", "bill"];
 
 interface Party {
   readonly id: number;
   readonly members: THREE.Group[];
   readonly lost: boolean;
-  readonly happy: boolean;
+  happy: boolean;
   readonly inspector: boolean;
   phase: Phase;
   /** One path per member; a party moves on once everyone has arrived. */
@@ -77,14 +77,14 @@ export const STAFF_SEAT_AFTER = 7;
 export const STAFF_ORDER_AFTER = 6;
 export const STAFF_SERVE_AFTER = 5;
 export const STAFF_CLEAR_AFTER = 12;
+export const STAFF_BILL_AFTER = 5;
 /** Game seconds a group will stand in line before storming off. */
 export const PATIENCE = 20;
 /** Groups that see this many already waiting don't bother joining the line. */
 export const MAX_LINE = 8;
-const MAX_SPEECH = 3;
+
 const SPEECH_SECONDS = 2.6;
-/** Waiting parties that show a tappable tag; the rest of the line waits its turn. */
-const VISIBLE_TAGS = 4;
+
 /** [weight, size]: mostly pairs, some solo diners and barkadas of four. */
 const PARTY_SIZES: ReadonlyArray<readonly [number, number]> = [[0.22, 1], [0.42, 2], [0.14, 3], [0.22, 4]];
 
@@ -144,9 +144,13 @@ export class CustomerFlow {
   private seed = 0;
   private nextId = 0;
   private speech: Array<{ obj: CSS2DObject; life: number }> = [];
+  /** Bills you collected by tapping, paid out on the next update. */
+  private collected: Payment[] = [];
 
   /** Current game speed: staff work at a human pace, so on Fast they fall behind. */
   private speed = 1;
+  /** Phones show fewer tags and speech bubbles at once so the screen stays readable. */
+  private compact = false;
 
   constructor(
     private readonly parent: THREE.Group,
@@ -164,6 +168,10 @@ export class CustomerFlow {
   private t(seconds: number): number { return seconds * ((this.plan?.dayLength ?? NORMAL_DAY) / NORMAL_DAY); }
 
   setSpeed(speed: number): void { this.speed = Math.max(1, speed); }
+  setCompact(on: boolean): void { this.compact = on; }
+  /** Waiting groups that show a tappable tag; the rest of the line waits its turn. */
+  private get visibleTags(): number { return this.compact ? 3 : 4; }
+  private get maxSpeech(): number { return this.compact ? 1 : 3; }
 
   /** Game seconds before staff do a job themselves: never if nobody's hired, and slower in game time on Fast. */
   private staffAfter(base: number, rate: number): number {
@@ -201,7 +209,7 @@ export class CustomerFlow {
     this.clearTags.clear();
     this.syncPlates();
     // People come in two waves, lunch and dinner. Nobody new after ~8:30 PM.
-    const when = () => Math.min(rushTime(this.rng), 0.82) * plan.dayLength;
+    const when = () => Math.min(rushTime(this.rng), 0.8) * plan.dayLength;
     const group = (people: number, lost: boolean) => {
       const out: Array<{ at: number; size: number; lost: boolean; happy: boolean }> = [];
       for (let left = people; left > 0;) {
@@ -276,13 +284,14 @@ export class CustomerFlow {
         case "eating":
           p.timer -= dt;
           p.members.forEach((m, i) => this.bobHead(m, p.timer + i));
-          if (p.timer <= 0) {
-            payments.push({ amount: this.bill(p), at: p.members[0]?.position.clone() ?? v(0, 0), happy: p.happy, inspector: p.inspector });
-            this.showEmote(p, p.happy);
-            this.speak(p, p.happy ? "leaveHappy" : "leaveAngry", 0.45);
-            if (p.table !== undefined) { this.host.leave(p.table, this.clock); this.addClearTag(p.table); }
-            this.sendHome(p, true);
-          }
+          if (p.timer <= 0) this.askForBill(p);
+          break;
+        case "bill":
+          p.waited += dt;
+          this.ring(p.tableTag?.el, 1 - p.waited / Math.min(this.staffAfter(STAFF_BILL_AFTER, this.plan.help.serve), this.patience() * 1.3));
+          if (p.waited >= this.staffAfter(STAFF_BILL_AFTER, this.plan.help.serve)) this.collect(p, "staff", payments);
+          // Tired of waiting for the bill: they head for the door. A guard makes sure they pay first.
+          else if (p.waited >= this.patience() * 1.3) { if (this.plan.help.guard) { p.happy = false; this.collect(p, "staff", payments); } else this.stormOff(p); }
           break;
       }
       this.tickEmote(p, dt);
@@ -413,6 +422,8 @@ export class CustomerFlow {
 
   /** Waited too long (in line, for an order, or for food): they leave angry and don't pay. */
   private stormOff(p: Party): void {
+    // The Golden Spoon inspector's verdict is already decided by the rules; they wait patiently, notebook out.
+    if (p.inspector) return;
     this.host.walkout(p.members.length);
     this.showEmote(p, false);
     this.speak(p, "leaveAngry", 1);
@@ -534,9 +545,34 @@ export class CustomerFlow {
     if (by === "staff" && pass) this.onJob({ kind: "serve", from: v(pass.x, pass.z), at: this.tableCentre(p.table) });
     for (const i of this.seatsAt(p.table).slice(0, p.members.length)) setPlateFood(this.plates[i], p.dish ?? "adobo");
     p.phase = "eating";
-    p.timer = this.plan.dayLength * (p.inspector ? 0.3 : between(this.rng, 0.08, 0.13));
+    p.timer = this.plan.dayLength * (p.inspector ? 0.2 : between(this.rng, 0.05, 0.08));
     this.syncPlates();
     if (by === "you") { this.onHost("serve"); this.speak(p, "served", 0.7); }
+  }
+
+  /** Done eating: they wave for the bill. */
+  private askForBill(p: Party): void {
+    if (p.table === undefined) return;
+    p.phase = "bill";
+    p.waited = 0;
+    const table = p.table;
+    this.setTableTag(p, button("bill-tag", `<i class="req-ring" aria-hidden="true"></i><b aria-hidden="true">💵</b><span>Bill</span>`, `Collect the bill at table ${table + 1}`, () => this.collect(p, "you")).el);
+    this.speak(p, "billOut", 0.6);
+    this.onHost("bill");
+  }
+
+  /** They pay, leave (smiling or not) and the dishes stay until someone clears them. */
+  private collect(p: Party, by: Who, payments: Payment[] = this.collected): void {
+    if (p.phase !== "bill" || p.table === undefined) return;
+    this.host.record("bill", by);
+    if (by === "staff") this.onJob({ kind: "order", at: this.tableCentre(p.table) });
+    payments.push({ amount: this.bill(p), at: p.members[0]?.position.clone() ?? v(0, 0), happy: p.happy, inspector: p.inspector });
+    this.showEmote(p, p.happy);
+    this.speak(p, p.happy ? "leaveHappy" : "leaveAngry", 0.45);
+    if (by === "you") this.onHost("paid");
+    this.host.leave(p.table, this.clock);
+    this.addClearTag(p.table);
+    this.sendHome(p, true);
   }
 
   /** Ready plates line up along the kitchen window, oldest first. */
@@ -576,7 +612,7 @@ export class CustomerFlow {
   /** A short speech bubble over the party; `chance` keeps the room from getting too chatty. */
   private speak(p: Party, kind: LineKind, chance: number, vars: Readonly<Record<string, string>> = {}): void {
     const leader = p.members[0];
-    if (!leader || this.speech.length >= MAX_SPEECH || this.rng() > chance) return;
+    if (!leader || this.speech.length >= this.maxSpeech || this.rng() > chance) return;
     const el = document.createElement("div");
     el.className = "speech";
     el.textContent = say(kind, vars, this.rng);
@@ -607,7 +643,7 @@ export class CustomerFlow {
     if (!first) return;
     const perRow = 4, row = Math.floor(spot / perRow) % 2, col = spot % perRow;
     const x = first.x - col * 0.95, z = first.z + row * 1.05;
-    if (p.tag) p.tag.obj.visible = spot < VISIBLE_TAGS;
+    if (p.tag) p.tag.obj.visible = spot < this.visibleTags;
     p.members.forEach((m, i) => {
       m.position.lerp(v(x - (i % 2) * 0.28, z + Math.floor(i / 2) * 0.3 + (i % 2) * 0.08), 0.12);
       m.position.y = 0;

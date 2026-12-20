@@ -95,6 +95,7 @@ export interface ServiceReport {
   readonly clearedByYou: number;
   readonly orderedByYou: number;
   readonly servedByYou: number;
+  readonly billedByYou?: number;
 }
 
 /** Things that go wrong on their own. A typhoon keeps people home; a dirty kitchen gets fined. Fines are included in `profit`. */

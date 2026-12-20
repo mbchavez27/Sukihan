@@ -31,12 +31,12 @@ export const REQUEST_INFO: Readonly<Record<RequestKind, RequestInfo>> = {
 
 const MAX_REQUESTS = 18;
 
-/** Lunch around 12:30 and dinner around 7 PM, with a trickle in between. */
+/** Lunch around noon and dinner around 6 PM (a day runs 10 AM to 10 PM), with walk-ins all day. */
 export function rushTime(rng: Rng): number {
   const r = rng();
-  const centre = r < 0.45 ? 0.3 : r < 0.9 ? 0.74 : 0.1 + rng() * 0.75;
-  const spread = (rng() + rng() + rng() - 1.5) * 0.12;
-  return clamp(centre + spread, 0.04, 0.9);
+  const centre = r < 0.42 ? 0.17 : r < 0.82 ? 0.68 : 0.03 + rng() * 0.8;
+  const spread = (rng() + rng() + rng() - 1.5) * 0.1;
+  return clamp(centre + spread, 0.02, 0.88);
 }
 
 /** Works out the day's requests at opening time. More customers and weaker spots mean more of them. */
@@ -92,6 +92,8 @@ export interface Hosting {
   readonly clearedByYou: number;
   readonly orderedByYou: number;
   readonly servedByYou: number;
+  /** Bills you collected yourself: a quick, friendly checkout earns a little extra tip. */
+  readonly billedByYou?: number;
   /** Guests who gave up on a slow or too-long line; they don't pay and they grumble. */
   readonly walkedOut?: number;
 }
@@ -103,6 +105,7 @@ export interface Hosting {
  */
 export function addHosting(r: ServiceReport, h: Hosting, day: DayResult): ServiceReport {
   const { walkedOut = 0, ...floor } = h;
+  const billedByYou = h.billedByYou ?? 0;
   const angry = walkedOut > 0
     ? { walkouts: r.walkouts + walkedOut, refunds: r.refunds + walkedOut * day.avgBill, stars: r.stars - Math.min(0.2, walkedOut * 0.012), fame: r.fame - Math.min(10, walkedOut * 0.3) }
     : {};
@@ -113,7 +116,7 @@ export function addHosting(r: ServiceReport, h: Hosting, day: DayResult): Servic
   const share = (h.seatedByYou + h.orderedByYou + h.servedByYou) / (parties * 3);
   return {
     ...r, ...floor,
-    tips: r.tips + Math.round((h.seatedByYou * 0.06 + h.orderedByYou * 0.03 + h.servedByYou * 0.05) * day.avgBill),
+    tips: r.tips + Math.round((h.seatedByYou * 0.06 + h.orderedByYou * 0.03 + h.servedByYou * 0.05 + billedByYou * 0.03) * day.avgBill),
     stars: r.stars + 0.05 * (share - 0.4),
     cleanliness: r.cleanliness + Math.min(0.1, h.clearedByYou * 0.004),
   };

@@ -60,7 +60,7 @@ describe("live requests", () => {
   it("bunch up around the lunch and dinner rushes", () => {
     const rng = seededRng(4);
     const times = Array.from({ length: 2000 }, () => rushTime(rng));
-    const lunch = times.filter((t) => t > 0.2 && t < 0.4).length, afternoon = times.filter((t) => t > 0.45 && t < 0.6).length;
+    const lunch = times.filter((t) => t > 0.08 && t < 0.26).length, afternoon = times.filter((t) => t > 0.36 && t < 0.52).length;
     expect(lunch).toBeGreaterThan(afternoon * 2);
   });
 

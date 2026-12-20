@@ -24,7 +24,7 @@ const dayResult = z.object({
   service: z.object({
     handled: count, missed: count, tips: z.number(), comps: z.number(), repairs: z.number(), walkouts: count, refunds: z.number(),
     stars: z.number(), fame: z.number(), cleanliness: z.number(),
-    seatedByYou: count.default(0), seatedByStaff: count.default(0), clearedByYou: count.default(0), orderedByYou: count.default(0), servedByYou: count.default(0),
+    seatedByYou: count.default(0), seatedByStaff: count.default(0), clearedByYou: count.default(0), orderedByYou: count.default(0), servedByYou: count.default(0), billedByYou: count.default(0),
   }).optional(),
 });
 
