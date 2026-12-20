@@ -1,2 +1,3 @@
 export { RestaurantScene, type RestaurantSceneHandlers } from "./scene/restaurant-scene";
-export type { CrowdPlan, HostEvent } from "./scene/customers";
+export type { CrowdPlan, DayResume, HostEvent } from "./scene/customers";
+export type { HostStats } from "./domain/host-stand";

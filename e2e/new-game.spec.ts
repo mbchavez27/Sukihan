@@ -76,7 +76,7 @@ test("the main menu continues a saved restaurant and pauses the game when opened
   await page.reload();
   await expect(page.locator(".menu-save")).toHaveText("Menu Test · Day 1");
   await page.getByRole("button", { name: "Continue" }).click();
-  await expect(page.getByRole("button", { name: "Open at 10 AM" })).toBeVisible();
+  await expect(page.locator("#hud-brand")).toHaveText("Menu Test");
 });
 
 test("starting over from the menu asks first", async ({ page }) => {
@@ -89,4 +89,19 @@ test("starting over from the menu asks first", async ({ page }) => {
   await page.getByRole("button", { name: "Open for business" }).click();
   await page.getByRole("button", { name: "Open at 10 AM" }).click();
   await expect(page.locator("#hud-brand")).toHaveText("New Stall");
+});
+
+test("reloading mid-day picks the day up where it was", async ({ page }) => {
+  test.slow();
+  await page.clock.install();
+  await openStall(page, "Reload Test");
+  await page.clock.runFor(6_000);
+  const before = await page.locator("#hud-time").textContent();
+  expect(before).not.toBe("10:00 AM");
+
+  await page.reload();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("heading", { name: "Good morning!" })).toHaveCount(0);
+  await expect(page.getByText("Picked up the day where you left off")).toBeVisible();
+  await expect(page.locator("#hud-time")).not.toHaveText("10:00 AM");
 });

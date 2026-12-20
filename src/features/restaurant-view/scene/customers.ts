@@ -33,6 +33,13 @@ export interface CrowdPlan {
   readonly kind: DayKind;
 }
 
+/** Where a day stood when the page was reloaded. */
+export interface DayResume {
+  /** Seconds into the business day. */
+  readonly clock: number;
+  readonly stats: HostStats;
+}
+
 export interface Payment { readonly amount: number; readonly at: THREE.Vector3; readonly happy: boolean; readonly inspector: boolean }
 
 /** A job a staff member walks over to do, so the scene can animate them. */
@@ -201,10 +208,14 @@ export class CustomerFlow {
     this.syncPlates();
   }
 
-  startDay(plan: CrowdPlan): void {
+  /**
+   * Opens the doors. With `resume`, the day picks up where a reload left it: the clock and the
+   * host tally carry over, and only guests due after that moment come in.
+   */
+  startDay(plan: CrowdPlan, resume?: DayResume): void {
     this.plan = plan;
-    this.clock = 0;
-    this.host.reset();
+    this.clock = resume?.clock ?? 0;
+    this.host.reset(resume?.stats);
     for (const t of this.clearTags.values()) t.obj.removeFromParent();
     this.clearTags.clear();
     this.syncPlates();
@@ -224,7 +235,7 @@ export class CustomerFlow {
       ...group(plan.served, false),
       ...group(plan.lost, true),
       ...(plan.inspector ? [{ at: plan.dayLength * 0.12, size: 1, lost: false, happy: plan.inspector.pleased, inspector: true }] : []),
-    ].sort((a, b) => a.at - b.at);
+    ].filter((a) => a.at >= this.clock).sort((a, b) => a.at - b.at);
   }
 
   /** Pays everyone still eating at closing time and returns the total. */

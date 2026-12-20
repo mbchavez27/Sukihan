@@ -1,13 +1,13 @@
-import { DAY_SECONDS, HUD_REFRESH_MS, MAX_VISIBLE_DINERS, MAX_VISIBLE_WALKOUTS, LEGACY_SAVE_KEY, SAVE_KEY } from "@/config/constants";
+import { DAY_SECONDS, HUD_REFRESH_MS, MAX_VISIBLE_DINERS, MAX_VISIBLE_WALKOUTS, LEGACY_SAVE_KEY, SAVE_KEY, DAY_KEY, DAY_SAVE_MS } from "@/config/constants";
 import type { CityId } from "@/features/game-data";
 import { Hud, inspectionCard, requestBubble, summaryCard, type View } from "@/features/hud";
 import { MapScene } from "@/features/map-view";
 import {
   ALL_CITIES, REQUEST_INFO, actOneComplete, addNews, autoPrep, claimGoals, claimTrophies, closeDay, createGame, franchiseUnlocked, lossOf, parseSave, planDay,
-  planRequests, rollForecast, settleRequests, topProblem, addHosting, workingStoves, floorHelp, dateOf, rushAt,
-  type CommandResult, type DayResult, type GameState, type Prep, type ServiceRequest, type Speed,
+  planRequests, rollForecast, settleRequests, topProblem, addHosting, workingStoves, floorHelp, dateOf, rushAt, parseDayInProgress, serializeDay,
+  type CommandResult, type DayInProgress, type DayResult, type GameState, type Prep, type ServiceRequest, type Speed,
 } from "@/features/restaurant";
-import { RestaurantScene, type CrowdPlan, type HostEvent } from "@/features/restaurant-view";
+import { RestaurantScene, type CrowdPlan, type DayResume, type HostEvent } from "@/features/restaurant-view";
 import { REQUEST_LINES, pick } from "@/features/dialogue";
 import { mathRng, type Rng } from "@/lib/rng";
 import { Sound } from "@/lib/sound";
@@ -58,6 +58,7 @@ export class GameController {
   private readonly ambience: Ambience;
   private rush?: "lunch" | "dinner";
   private lastAmbience = 0;
+  private lastDaySave = 0;
 
   constructor(worldRoot: HTMLElement, hudRoot: HTMLElement, private readonly rng: Rng = mathRng) {
     this.worldRoot = worldRoot;
@@ -79,6 +80,7 @@ export class GameController {
     });
     this.scene.setBubble(this.hud.bubble);
     addEventListener("visibilitychange", () => { if (document.hidden) this.save(); });
+    addEventListener("pagehide", () => this.save());
     window.claude?.hot?.snapshot(() => this.state);
   }
 
@@ -138,7 +140,9 @@ export class GameController {
     this.scene.sync(s);
     this.hud.setProblem(topProblem(s, s.history.at(-1)));
     this.hud.render(true);
+    const inProgress = fresh ? undefined : parseDayInProgress(readJson(DAY_KEY), s);
     if (fresh) this.hud.dialog.card(HOW_TO_PLAY, [{ label: "Open for business", onChoose: () => this.openDay() }]);
+    else if (inProgress) this.resumeDay(inProgress);
     else this.openDay();
     this.save();
   }
@@ -196,17 +200,32 @@ export class GameController {
     const s = this.state;
     if (!s) return;
     const day = planDay(s, this.rng, prep);
+    this.runDay(s, day, planRequests(s, day, this.rng));
+    this.save();
+  }
+
+  /** Picks a day back up after a reload: same plan, same clock, same money already paid. */
+  private resumeDay(d: DayInProgress): void {
+    const s = this.state;
+    if (!s) return;
+    this.runDay(s, d.plan, [...d.requests], { clock: d.clock, stats: d.hosting }, { paid: d.paid, handled: new Set(d.handled), missed: new Set(d.missed) });
+    this.hud.toast("Welcome back! Picked up the day where you left off.", "good");
+  }
+
+  private runDay(s: GameState, day: DayResult, requests: ServiceRequest[], resume?: DayResume, carried?: { paid: number; handled: Set<number>; missed: Set<number> }): void {
     this.today = day;
-    this.requests = planRequests(s, day, this.rng);
-    this.handled = new Set();
-    this.missed = new Set();
-    this.shown = new Set();
+    this.requests = requests;
+    this.handled = carried?.handled ?? new Set();
+    this.missed = carried?.missed ?? new Set();
+    // Requests still on screen at a reload are neither, so they pop up again.
+    this.shown = new Set([...this.handled, ...this.missed]);
     this.scene.clearRequests();
     this.live.clear();
     this.scene.sync(s, day.chefsOff.map((c) => c.id));
     this.hud.setServiceMode(true);
-    this.dayClock = 0;
-    this.paidToday = 0;
+    this.dayClock = resume?.clock ?? 0;
+    this.paidToday = carried?.paid ?? 0;
+    this.lastDaySave = performance.now();
     const visible = Math.min(day.served, MAX_VISIBLE_DINERS);
     const crowd: CrowdPlan = {
       served: visible,
@@ -223,9 +242,9 @@ export class GameController {
       cookSeconds: (DAY_SECONDS / 180) * Math.max(3, 13 - workingStoves(s) * 1.6 - s.gearLevel * 1.2) * floorHelp(s).cook,
       inspector: day.inspection ? { pleased: day.inspection.passed } : undefined,
     };
-    if (day.inspection) this.hud.toast("A mysterious guest in a trench coat just walked in…", "good");
-    if (day.mishap?.kind === "typhoon") this.hud.toast(`Typhoon ${day.mishap.name}! Most people are staying home today.`);
-    this.scene.startDay(crowd, Math.min(1, day.served / 60), day.mishap?.kind === "typhoon");
+    if (!resume && day.inspection) this.hud.toast("A mysterious guest in a trench coat just walked in…", "good");
+    if (!resume && day.mishap?.kind === "typhoon") this.hud.toast(`Typhoon ${day.mishap.name}! Most people are staying home today.`);
+    this.scene.startDay(crowd, Math.min(1, day.served / 60), day.mishap?.kind === "typhoon", resume);
     this.hudDirty = true;
   }
 
@@ -285,6 +304,7 @@ export class GameController {
   private gameOver(s: GameState, title: string, line: string): void {
     this.state = undefined;
     writeJson(SAVE_KEY, null);
+    writeJson(DAY_KEY, null);
     this.sound.play("fail");
     this.hud.setProblem(undefined);
     this.hud.dialog.card(`<div class="reveal game-over"><div class="closed-sign" aria-hidden="true">CLOSED</div><h2>${title}</h2><p>${line}</p>
@@ -354,6 +374,7 @@ export class GameController {
       this.dayClock += gameDt;
       this.tickRequests(realDt);
       if (this.dayClock >= DAY_SECONDS) this.closeDayAndReport();
+      else if (now - this.lastDaySave > DAY_SAVE_MS) { this.lastDaySave = now; this.save(); }
     }
     if (this.hudDirty && now - this.lastHud > HUD_REFRESH_MS) {
       this.hud.render(false, this.paidToday);
@@ -440,8 +461,16 @@ export class GameController {
     if (loud) { this.hud.toast(pick(`missed-${r.kind}`, REQUEST_LINES.missed[r.kind])); this.sound.play("fail"); }
   }
 
+  /** Saves the game and, while the doors are open, the day in progress. Both go together so cash and the day agree. */
   private save(): void {
-    if (this.state) writeJson(SAVE_KEY, this.state);
+    const s = this.state;
+    if (!s) return;
+    writeJson(SAVE_KEY, s);
+    const day = this.today;
+    writeJson(DAY_KEY, day ? serializeDay({
+      brand: s.brand, plan: day, clock: this.dayClock, paid: this.paidToday, requests: this.requests,
+      handled: [...this.handled], missed: [...this.missed], hosting: this.scene.hostStats,
+    }) : null);
   }
 }
 

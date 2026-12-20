@@ -94,8 +94,9 @@ export class HostStand {
   }
 
   /** A fresh morning: every table clean, counts back to zero. */
-  reset(): void {
+  /** Empties every table. `stats` carries over the tally of a day picked up after a reload. */
+  reset(stats?: HostStats): void {
     this.states = this.capacities.map(() => FREE);
-    this.counts = { seatedByYou: 0, seatedByStaff: 0, clearedByYou: 0, orderedByYou: 0, servedByYou: 0, billedByYou: 0, walkedOut: 0 };
+    this.counts = stats ? { ...stats } : { seatedByYou: 0, seatedByStaff: 0, clearedByYou: 0, orderedByYou: 0, servedByYou: 0, billedByYou: 0, walkedOut: 0 };
   }
 }

@@ -15,7 +15,7 @@ import { createTable } from "../models/furniture";
 import { createHood, createKitchenProp, createKitchenWall, createPass, createStation, createTuroTuro } from "../models/kitchen";
 import { bake, box, mat, sphere } from "../models/kit";
 import { createPerson, createTray, type HostRole } from "../models/people";
-import { CustomerFlow, type CrowdPlan, type HostEvent, type KitchenEvent, type Payment, type StaffJob } from "./customers";
+import { CustomerFlow, type CrowdPlan, type DayResume, type HostEvent, type KitchenEvent, type Payment, type StaffJob } from "./customers";
 import type { HostStats } from "../domain/host-stand";
 
 const ROOM_STYLES: Readonly<Record<1 | 2 | 3, RoomStyle>> = {
@@ -190,9 +190,9 @@ export class RestaurantScene {
     this.cleanliness = s.cleanliness;
   }
 
-  startDay(plan: CrowdPlan, busy: number, rain = false): void {
+  startDay(plan: CrowdPlan, busy: number, rain = false, resume?: DayResume): void {
     this.busy = busy;
-    this.flow.startDay(plan);
+    this.flow.startDay(plan, resume);
     this.rain.visible = rain;
   }
 

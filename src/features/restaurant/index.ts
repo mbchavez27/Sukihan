@@ -1,5 +1,6 @@
 export * from "./state/game-state";
 export { parseSave } from "./state/save.schema";
+export { parseDayInProgress, serializeDay, type DayInProgress } from "./state/day-in-progress";
 export * from "./domain/stages";
 export * from "./domain/decor";
 export * from "./domain/restaurant.domain";

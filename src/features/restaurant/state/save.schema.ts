@@ -13,7 +13,7 @@ const count = z.number().int().min(0);
 
 const mishap = z.discriminatedUnion("kind", [z.object({ kind: z.literal("typhoon"), name: z.string() }), z.object({ kind: z.literal("health-fine"), fine: z.number() })]);
 const mood = z.object({ taste: unit, service: unit, cleanliness: unit, ambience: unit, waiting: unit });
-const dayResult = z.object({
+export const dayResultSchema = z.object({
   day: count, demand: count, served: count, lost: count, limit: z.enum(["seats", "kitchen", "service", "none"]), avgBill: z.number(),
   revenue: z.number(), ingredients: z.number(), wages: z.number(), rent: z.number(), profit: z.number(), mood,
   ratingBefore: z.number(), ratingAfter: z.number(), fameBefore: z.number(), fameAfter: z.number(), cleanlinessAfter: unit,
@@ -36,7 +36,7 @@ const v3Schema = z.object({
   // Old saves used 3 for Fast; it's 2 now.
   speed: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3).transform(() => 2 as const)]), skipSummaries: z.boolean(),
   totals: z.object({ customers: z.number(), revenue: z.number() }), bestDayProfit: z.number(),
-  history: z.array(dayResult), news: z.array(z.object({ day: z.number(), text: z.string(), tone: z.enum(["good", "bad", "neutral"]) })),
+  history: z.array(dayResultSchema), news: z.array(z.object({ day: z.number(), text: z.string(), tone: z.enum(["good", "bad", "neutral"]) })),
   goalsDone: z.array(z.string()),
 });
 

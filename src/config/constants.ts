@@ -11,5 +11,9 @@ export const MAX_VISIBLE_WALKOUTS = 15;
 /** Minimum gap between full HUD refreshes. */
 export const HUD_REFRESH_MS = 400;
 export const SAVE_KEY = "sukihan-v3";
+/** The business day in progress, so a reload resumes it. Empty (null) between days. */
+export const DAY_KEY = "sukihan-day-v1";
+/** How often an open day is saved while it runs. */
+export const DAY_SAVE_MS = 3000;
 /** Where saves lived before the game was renamed from Kainan Tycoon to Sukihan; read once so nobody loses progress. */
 export const LEGACY_SAVE_KEY = "kainan-tycoon-v3";
