@@ -1,7 +1,7 @@
 import { CITIES } from "@/features/game-data";
 import { seededRng } from "@/lib/rng";
 import {
-  SHOP_TABS, chefClassCost, restChef, trainChef, autoHandle, autoPrep, bookInspector, buy, planRequests, rollForecast, settleRequests, claimGoals, claimTrophies, closeDay, createGame, currentGoal, dailyWages, franchiseCost, franchiseStatus,
+  SHOP_TABS, addHosting, chefClassCost, restChef, trainChef, autoHandle, autoPrep, bookInspector, buy, planRequests, rollForecast, settleRequests, claimGoals, claimTrophies, closeDay, createGame, currentGoal, dailyWages, franchiseCost, franchiseStatus,
   openFranchise, planDay, shopItems, topProblem, trainFranchisees, trainingCost, type GameState, type ItemKey, type ShopItem,
 } from "@/features/restaurant";
 
@@ -60,7 +60,9 @@ export function playBot(days: number, seed = 7, handleRate = 0.75): BotRun {
     const spoonsBefore = s.spoons;
     const day = planDay(s, rng, autoPrep(s));
     const requests = planRequests(s, day, rng);
-    closeDay(s, day, 0, settleRequests(s, day, requests, autoHandle(requests, handleRate, rng)));
+    const parties = Math.round(day.served / 2.4), byYou = Math.round(parties * handleRate);
+    const hosting = { seatedByYou: byYou, seatedByStaff: parties - byYou, clearedByYou: Math.round(byYou * 0.8) };
+    closeDay(s, day, 0, addHosting(settleRequests(s, day, requests, autoHandle(requests, handleRate, rng)), hosting, day));
     rollForecast(s, rng);
     claimGoals(s);
     claimTrophies(s, CITIES.length);

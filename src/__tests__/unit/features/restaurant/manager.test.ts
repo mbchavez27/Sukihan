@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { seededRng } from "@/lib/rng";
 import {
-  REQUEST_INFO, autoPrep, capacity, closeDay, createGame, expectedTomorrow, maxServed, planDay, planRequests, rollForecast, rushTime,
+  REQUEST_INFO, addHosting, autoPrep, capacity, closeDay, createGame, expectedTomorrow, maxServed, planDay, planRequests, rollForecast, rushTime,
   settleRequests, specialBoost, suggestedPlates,
 } from "@/features/restaurant";
 import { playBot } from "./playthrough";
@@ -96,6 +96,20 @@ describe("live requests", () => {
 
   it("all have a title, an action and a time limit", () => {
     for (const info of Object.values(REQUEST_INFO)) expect(info.seconds).toBeGreaterThan(3);
+  });
+});
+
+describe("host stand", () => {
+  it("rewards seating guests yourself over leaving it to staff", () => {
+    const s = createGame("T");
+    const day = planDay(s, seededRng(11));
+    const base = settleRequests(s, day, [], new Set());
+    const hands = addHosting(base, { seatedByYou: 8, seatedByStaff: 2, clearedByYou: 6 }, day);
+    const idle = addHosting(base, { seatedByYou: 0, seatedByStaff: 10, clearedByYou: 0 }, day);
+    expect(hands.stars).toBeGreaterThan(0);
+    expect(idle.stars).toBeLessThan(0);
+    expect(hands.tips).toBeGreaterThan(idle.tips);
+    expect(hands.cleanliness).toBeGreaterThan(idle.cleanliness);
   });
 });
 

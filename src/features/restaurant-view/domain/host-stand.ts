@@ -1,0 +1,86 @@
+/**
+ * The host stand: which tables are free, taken or waiting to be cleared, and who did the seating
+ * and clearing (you or your staff). Pure bookkeeping, so the Diner Dash rules can be tested without 3D.
+ */
+export type TableState =
+  | { readonly kind: "free" }
+  | { readonly kind: "taken"; readonly party: number }
+  | { readonly kind: "dirty"; readonly since: number };
+
+export type Who = "you" | "staff";
+
+export interface HostStats {
+  readonly seatedByYou: number;
+  readonly seatedByStaff: number;
+  readonly clearedByYou: number;
+}
+
+const FREE: TableState = { kind: "free" };
+
+export class HostStand {
+  private states: TableState[];
+  private counts = { seatedByYou: 0, seatedByStaff: 0, clearedByYou: 0 };
+
+  constructor(private capacities: ReadonlyArray<number>) {
+    this.states = capacities.map(() => FREE);
+  }
+
+  get stats(): HostStats { return { ...this.counts }; }
+  get tables(): ReadonlyArray<TableState> { return this.states; }
+  capacity(table: number): number { return this.capacities[table] ?? 0; }
+
+  /** A table fits a party when it's free and has enough seats. */
+  fits(table: number, size: number): boolean {
+    return this.states[table]?.kind === "free" && this.capacity(table) >= size;
+  }
+
+  /** The snuggest free table for a party (so a pair doesn't hog a four-top), or -1. */
+  bestTable(size: number): number {
+    let best = -1;
+    this.states.forEach((_, i) => {
+      if (this.fits(i, size) && (best < 0 || this.capacity(i) < this.capacity(best))) best = i;
+    });
+    return best;
+  }
+
+  seat(party: number, size: number, table: number, by: Who): boolean {
+    if (!this.fits(table, size)) return false;
+    this.states[table] = { kind: "taken", party };
+    if (by === "you") this.counts.seatedByYou += 1; else this.counts.seatedByStaff += 1;
+    return true;
+  }
+
+  /** The party at this table finished; their plates stay until someone clears them. */
+  leave(table: number, now: number): void {
+    if (this.states[table]?.kind === "taken") this.states[table] = { kind: "dirty", since: now };
+  }
+
+  /** Gets up mid-meal (closing time, a rebuild): no dishes to clear. */
+  release(table: number): void {
+    if (this.states[table]?.kind === "taken") this.states[table] = FREE;
+  }
+
+  clear(table: number, by: Who): boolean {
+    if (this.states[table]?.kind !== "dirty") return false;
+    this.states[table] = FREE;
+    if (by === "you") this.counts.clearedByYou += 1;
+    return true;
+  }
+
+  /** Dirty tables your staff get to on their own after `after` seconds. */
+  dueForStaff(now: number, after: number): number[] {
+    return this.states.flatMap((t, i) => (t.kind === "dirty" && now - t.since >= after ? [i] : []));
+  }
+
+  /** New furniture: keep what's happening at existing tables. */
+  resize(capacities: ReadonlyArray<number>): void {
+    this.capacities = capacities;
+    this.states = capacities.map((_, i) => this.states[i] ?? FREE);
+  }
+
+  /** A fresh morning: every table clean, counts back to zero. */
+  reset(): void {
+    this.states = this.capacities.map(() => FREE);
+    this.counts = { seatedByYou: 0, seatedByStaff: 0, clearedByYou: 0 };
+  }
+}

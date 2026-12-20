@@ -39,7 +39,8 @@ A day runs **10 AM to 10 PM**, about three minutes at normal speed (2-3× with F
 
 1. **Morning prep:** pick today's special (repeating it bores regulars). Buy ingredients at the **palengke** (fresh, 20% cheaper, limited stock) or the **supplier** (always enough, pricier). Then decide how many plates to cook. Too few and you sell out; too many and the food is wasted. The forecast warns you about typhoons.
 2. **Service:** customers come in a lunch rush and a dinner rush. Bubbles pop up over the restaurant (complaints, spills, plates waiting at the window, kitchen fires, VIPs, happy guests with tips). Tap them before the ring runs out.
-3. **Kitchen:** each stove after your own comes with a named chef. Busy days tire them out, and exhausted chefs cook slowly and badly. Give them a day off, or send them to cooking class for a permanent skill boost.
+3. **Host stand (Diner Dash style):** guests arrive in groups of 1–4 and wait at the door with a patience ring. Tap a group, then tap a table that fits (every third table is a two-top). After they eat, their dishes stay until you tap **Clear**. If you don't, staff seat and clear for you, just slower. Doing it yourself earns tips and stars. The bookkeeping lives in `features/restaurant-view/domain/host-stand.ts`.
+4. **Kitchen:** each stove after your own comes with a named chef. Busy days tire them out, and exhausted chefs cook slowly and badly. Give them a day off, or send them to cooking class for a permanent skill boost.
 
 Rules live in `features/restaurant/domain/` (`prep`, `requests`, `chefs`). End-to-end tests build with `VITE_DAY_SECONDS=20` so a whole day fits in a test.
 

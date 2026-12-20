@@ -11,7 +11,8 @@ import { createTable } from "../models/furniture";
 import { createHood, createKitchenProp, createKitchenWall, createPass, createStation, createTuroTuro } from "../models/kitchen";
 import { box, mat, sphere } from "../models/kit";
 import { createPerson, createTray } from "../models/people";
-import { CustomerFlow, type CrowdPlan, type Payment } from "./customers";
+import { CustomerFlow, type CrowdPlan, type HostEvent, type Payment } from "./customers";
+import type { HostStats } from "../domain/host-stand";
 
 const ROOM_STYLES: Readonly<Record<1 | 2 | 3, RoomStyle>> = {
   1: { floorA: "#e9dcc0", floorB: "#d9c39c", wall: "#f6e7c4", trim: "#5aa9d6", awning: "#d9533f" },
@@ -27,6 +28,8 @@ const wrap = (el: HTMLElement): HTMLElement => { const w = document.createElemen
 export interface RestaurantSceneHandlers {
   /** A customer just paid. Called during `frame`. */
   readonly onPaid: (amount: number, inspector: boolean) => void;
+  /** Something happened at the host stand (a party picked, seated, a table cleared). */
+  readonly onHost: (event: HostEvent) => void;
 }
 
 /**
@@ -99,7 +102,7 @@ export class RestaurantScene {
     this.scene.add(this.hemi, this.sun, this.sun.target, ground, road, this.roomGroup, this.furniture, this.decorGroup, this.staff, this.crowd, this.bubbleAnchor);
     this.road = road;
 
-    this.flow = new CustomerFlow(this.crowd, rng);
+    this.flow = new CustomerFlow(this.crowd, rng, (e) => this.handlers.onHost(e));
     this.scene.add(this.rain);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
@@ -155,6 +158,9 @@ export class RestaurantScene {
     this.flow.startDay(plan);
     this.rain.visible = rain;
   }
+
+  /** Who seated and cleared today: you or your staff. */
+  get hostStats(): HostStats { return this.flow.hostStats; }
 
   /** Everyone still eating pays up. Returns what they paid. */
   closeUp(): number { return this.flow.closeUp(); }

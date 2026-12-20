@@ -83,6 +83,10 @@ export interface ServiceReport {
   readonly stars: number;
   readonly fame: number;
   readonly cleanliness: number;
+  /** Host stand: parties you seated, parties staff seated for you, tables you cleared. */
+  readonly seatedByYou: number;
+  readonly seatedByStaff: number;
+  readonly clearedByYou: number;
 }
 
 /** Things that go wrong on their own. A typhoon keeps people home; a dirty kitchen gets fined. Fines are included in `profit`. */

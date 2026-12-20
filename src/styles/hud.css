@@ -322,3 +322,18 @@ h2, h3, .hand, #hud-cash, .brand-card b, .tool span { font-family: Kalam, "Comic
 .problem-bubble.mini span, .problem-bubble.mini em { display: none; }
 .problem-bubble.mini b { font-size: 14px; }
 @media (max-width: 600px) { .req-bubble span { display: none; } .req-bubble { padding: 4px 8px 4px 30px; } .req-bubble b { font-size: 14px; } }
+
+/* Host stand: waiting parties, seat markers, dirty tables */
+.party-tag, .seat-marker, .clear-tag { pointer-events: auto; cursor: pointer; font: inherit; color: var(--ink); border: 2.5px solid var(--ink); box-shadow: 0 3px 0 var(--ink); }
+.party-tag { --left: 1; position: relative; display: flex; align-items: center; gap: 4px; padding: 3px 9px 3px 30px; border-radius: 999px; background: #fff; animation: req-in .25s ease-out; }
+.party-tag b { font: 700 18px Kalam, cursive; line-height: 1; } .party-tag span { font-size: 11px; font-weight: 800; }
+.party-tag .req-ring { left: 4px; width: 20px; height: 20px; margin-top: -10px; background: conic-gradient(var(--sky) calc(var(--left) * 360deg), #eee 0); }
+.party-tag.selected { background: #fff3a8; transform: scale(1.12); box-shadow: 0 0 0 4px rgba(90,169,214,.5), 0 3px 0 var(--ink); }
+.party-tag.no-table { opacity: .75; }
+.seat-marker { padding: 4px 10px; border-radius: 10px; background: var(--sky); color: #fff; font-weight: 800; font-size: 12px; animation: req-in .2s ease-out, bob 1s ease-in-out infinite; }
+.seat-marker small { display: inline-grid; place-items: center; min-width: 18px; height: 18px; margin-left: 3px; border-radius: 50%; background: #fff; color: var(--ink); font-size: 11px; }
+.clear-tag { --left: 1; position: relative; padding: 3px 10px 3px 28px; border-radius: 10px; background: #f6e7c4; font-size: 12px; }
+.clear-tag b { font: 700 15px Kalam, cursive; }
+.clear-tag .req-ring { left: 4px; width: 18px; height: 18px; margin-top: -9px; background: conic-gradient(#b7814f calc(var(--left) * 360deg), #eee 0); }
+.party-tag:active, .seat-marker:active, .clear-tag:active { transform: translateY(2px); box-shadow: none; }
+@media (max-width: 600px) { .party-tag span { display: none; } .party-tag { padding-left: 27px; } }

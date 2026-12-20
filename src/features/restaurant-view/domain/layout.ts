@@ -94,7 +94,14 @@ const boothSeats = (t: Spot, table: number): Seat[] => [
   { x: t.x - 0.32, z: t.z + 0.62, facing: Math.PI, table }, { x: t.x + 0.32, z: t.z + 0.62, facing: Math.PI, table },
 ];
 
+/** Every third table is a two-top (except booths), so seating parties is a little puzzle. */
+export const tableSeats = (layout: Layout, table: number): number => (layout.tableKind !== "booth" && table % 3 === 1 ? 2 : 4);
+
 /** Seats around the first `tables` slots. */
 export function seatsFor(layout: Layout, tables: number): Seat[] {
-  return layout.tableSlots.slice(0, tables).flatMap((t, i) => (layout.tableKind === "booth" ? boothSeats(t, i) : fourSeats(t, i)));
+  return layout.tableSlots.slice(0, tables).flatMap((t, i) => {
+    if (layout.tableKind === "booth") return boothSeats(t, i);
+    const four = fourSeats(t, i);
+    return tableSeats(layout, i) === 2 ? four.slice(0, 2) : four;
+  });
 }

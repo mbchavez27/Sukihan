@@ -83,7 +83,29 @@ export function settleRequests(s: GameState, day: DayResult, requests: ReadonlyA
     }
   }
   const count = requests.filter((r) => handled.has(r.id)).length;
-  return { handled: count, missed: requests.length - count, tips, comps, repairs, walkouts, refunds: walkouts * day.avgBill, stars, fame, cleanliness };
+  return { handled: count, missed: requests.length - count, tips, comps, repairs, walkouts, refunds: walkouts * day.avgBill, stars, fame, cleanliness, seatedByYou: 0, seatedByStaff: 0, clearedByYou: 0 };
+}
+
+export interface Hosting {
+  readonly seatedByYou: number;
+  readonly seatedByStaff: number;
+  readonly clearedByYou: number;
+}
+
+/**
+ * Diner Dash at the host stand. Seating people yourself is faster than waiting for staff, so guests are
+ * happier and tip; clearing tables yourself keeps the place tidy. Leaving it all to staff costs a little.
+ */
+export function addHosting(r: ServiceReport, h: Hosting, day: DayResult): ServiceReport {
+  const parties = h.seatedByYou + h.seatedByStaff;
+  if (parties === 0) return { ...r, ...h };
+  const share = h.seatedByYou / parties;
+  return {
+    ...r, ...h,
+    tips: r.tips + Math.round(h.seatedByYou * day.avgBill * 0.12),
+    stars: r.stars + 0.05 * (share - 0.4),
+    cleanliness: r.cleanliness + Math.min(0.1, h.clearedByYou * 0.004),
+  };
 }
 
 /** For tests and the balance bot: a player who catches a share of requests. */

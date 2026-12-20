@@ -1,7 +1,9 @@
 import * as THREE from "three";
-import { between, pickOne, type Rng } from "@/lib/rng";
+import { CSS2DObject } from "three/examples/jsm/renderers/CSS2DRenderer.js";
+import { between, pickOne, pickWeighted, type Rng } from "@/lib/rng";
 import { rushTime } from "@/features/restaurant";
-import type { Layout, Seat } from "../domain/layout";
+import { HostStand, type HostStats, type Who } from "../domain/host-stand";
+import { tableSeats, type Layout, type Seat } from "../domain/layout";
 import { createPerson, sit } from "../models/people";
 
 /** What the day looks like on screen. Counts are already scaled down for very busy days. */
@@ -10,32 +12,48 @@ export interface CrowdPlan {
   readonly lost: number;
   /** Money each on-screen diner pays, so the sum matches the day's revenue. */
   readonly billEach: number;
-  /** 0..1 chance a diner leaves smiling. */
+  /** 0..1 chance a party leaves smiling. */
   readonly happyChance: number;
   /** Length of the business day in game seconds. */
   readonly dayLength: number;
+  /** Game seconds before your staff clear a dirty table on their own (fewer with more cleaners). */
+  readonly staffClearAfter: number;
   /** A Golden Spoon inspector eats here today; `pleased` decides their face on the way out. */
   readonly inspector?: { readonly pleased: boolean };
 }
 
 export interface Payment { readonly amount: number; readonly at: THREE.Vector3; readonly happy: boolean; readonly inspector: boolean }
 
+/** Host-stand moments the controller turns into sounds. */
+export type HostEvent = "select" | "seat" | "clear" | "wrong";
+
 type Phase = "arriving" | "queued" | "to-seat" | "eating" | "leaving";
-interface Agent {
-  readonly person: THREE.Group;
+
+interface Party {
+  readonly id: number;
+  readonly members: THREE.Group[];
   readonly lost: boolean;
-  readonly bill: number;
   readonly happy: boolean;
+  readonly inspector: boolean;
   phase: Phase;
-  path: THREE.Vector3[];
-  seat?: number;
+  /** One path per member; a party moves on once everyone has arrived. */
+  paths: THREE.Vector3[][];
+  table?: number;
   timer: number;
+  waited: number;
+  tag?: { obj: CSS2DObject; el: HTMLButtonElement };
   emote?: THREE.Sprite;
 }
 
 const WALK_SPEED = 3.2;
 const GIVE_UP_AFTER = 2.5;
 const EMOTE_SECONDS = 1.6;
+/** Game seconds a party waits at the door before a server seats them for you. */
+export const STAFF_SEAT_AFTER = 7;
+/** Waiting parties that show a tappable tag; the rest of the line waits its turn. */
+const VISIBLE_TAGS = 4;
+/** [weight, size]: mostly pairs, some solo diners and barkadas of four. */
+const PARTY_SIZES: ReadonlyArray<readonly [number, number]> = [[0.22, 1], [0.42, 2], [0.14, 3], [0.22, 4]];
 
 function faceTexture(color: string, smile: boolean): THREE.SpriteMaterial {
   const c = document.createElement("canvas");
@@ -55,205 +73,395 @@ function faceTexture(color: string, smile: boolean): THREE.SpriteMaterial {
   return new THREE.SpriteMaterial({ map: t, depthTest: false });
 }
 
+const v = (x: number, z: number) => new THREE.Vector3(x, 0, z);
+
+function button(className: string, html: string, label: string, onTap: () => void): { obj: CSS2DObject; el: HTMLButtonElement } {
+  const el = document.createElement("button");
+  el.className = className;
+  el.innerHTML = html;
+  el.setAttribute("aria-label", label);
+  el.addEventListener("click", (e) => { e.stopPropagation(); onTap(); });
+  // CSS2DRenderer sets an inline transform on its element, so the animated button sits in a plain wrapper.
+  const wrap = document.createElement("div");
+  wrap.append(el);
+  return { obj: new CSS2DObject(wrap), el };
+}
+
 /**
- * Customers as little walkers: they come from the street, wait if it's full, sit, eat,
- * pay and leave, smiling or not. People who give up stand in line, frown and walk off.
+ * Diner Dash at the door. Parties of 1 to 4 walk up and wait with a patience ring. Tap a party, then tap
+ * a table that fits; after they eat, tap the dirty table to clear it. If you don't, staff do it, slower.
+ * Parties the rules turned away just walk up, frown and leave.
  */
 export class CustomerFlow {
   private readonly happyFace = faceTexture("#9be07f", true);
   private readonly angryFace = faceTexture("#ff8a7a", false);
   private readonly pool: THREE.Group[] = [];
-  private agents: Agent[] = [];
-  private arrivals: Array<{ at: number; lost: boolean; happy: boolean; inspector?: boolean }> = [];
+  private readonly markers = new THREE.Group();
+  private parties: Party[] = [];
+  private arrivals: Array<{ at: number; size: number; lost: boolean; happy: boolean; inspector?: boolean }> = [];
   private seats: ReadonlyArray<Seat> = [];
-  private taken: boolean[] = [];
   private plates: ReadonlyArray<THREE.Object3D | undefined> = [];
+  private host = new HostStand([]);
+  private seatMarkers: Array<{ obj: CSS2DObject; el: HTMLButtonElement } | undefined> = [];
+  private clearTags = new Map<number, { obj: CSS2DObject; el: HTMLButtonElement }>();
+  private selected?: Party;
   private layout?: Layout;
   private clock = 0;
   private plan?: CrowdPlan;
   private seed = 0;
+  private nextId = 0;
 
-  constructor(private readonly parent: THREE.Group, private readonly rng: Rng) {}
+  constructor(private readonly parent: THREE.Group, private readonly rng: Rng, private readonly onHost: (e: HostEvent) => void = () => {}) {
+    parent.add(this.markers);
+  }
 
-  /** Seats and plates for the current tables. Diners already seated at removed seats get up and leave. */
+  get hostStats(): HostStats { return this.host.stats; }
+
+  /** Seats indexes with someone sitting (or walking) to them; servers and requests aim here. */
+  get busySeats(): ReadonlyArray<number> {
+    return this.parties.flatMap((p) => (p.table !== undefined && (p.phase === "eating" || p.phase === "to-seat") ? this.seatsAt(p.table).slice(0, p.members.length) : []));
+  }
+
+  /** Seats and plates for the current tables. On a move to a new place, everyone inside goes home. */
   setSeats(layout: Layout, seats: ReadonlyArray<Seat>, plates: ReadonlyArray<THREE.Object3D | undefined>): void {
     const relayout = layout !== this.layout;
     this.layout = layout;
     this.seats = seats;
     this.plates = plates;
-    this.taken = seats.map((_, i) => this.agents.some((a) => a.seat === i && (a.phase === "eating" || a.phase === "to-seat")) && !relayout);
-    if (relayout) for (const a of this.agents) if (a.phase === "eating" || a.phase === "to-seat" || a.phase === "queued") this.sendHome(a, a.phase === "eating");
-    plates.forEach((p, i) => { if (p) p.visible = this.agents.some((a) => a.seat === i && a.phase === "eating"); });
+    const tables = new Set(seats.map((s) => s.table)).size;
+    const caps = Array.from({ length: tables }, (_, i) => tableSeats(layout, i));
+    if (relayout) {
+      for (const p of this.parties) if (p.phase !== "leaving") this.sendHome(p, false);
+      this.host = new HostStand(caps);
+    } else this.host.resize(caps);
+    this.rebuildMarkers();
+    this.syncPlates();
   }
 
   startDay(plan: CrowdPlan): void {
     this.plan = plan;
     this.clock = 0;
-    // People come in two waves, lunch and dinner, like a real restaurant. Nobody new after ~8:30 PM.
+    this.host.reset();
+    for (const t of this.clearTags.values()) t.obj.removeFromParent();
+    this.clearTags.clear();
+    this.syncPlates();
+    // People come in two waves, lunch and dinner. Nobody new after ~8:30 PM.
     const when = () => Math.min(rushTime(this.rng), 0.82) * plan.dayLength;
+    const group = (people: number, lost: boolean) => {
+      const out: Array<{ at: number; size: number; lost: boolean; happy: boolean }> = [];
+      for (let left = people; left > 0;) {
+        const size = Math.min(left, pickWeighted(this.rng, PARTY_SIZES) ?? 2);
+        out.push({ at: when(), size, lost, happy: !lost && this.rng() < plan.happyChance });
+        left -= size;
+      }
+      return out;
+    };
     this.arrivals = [
-      ...Array.from({ length: plan.served }, () => ({ at: when(), lost: false, happy: this.rng() < plan.happyChance })),
-      ...Array.from({ length: plan.lost }, () => ({ at: when(), lost: true, happy: false })),
-      ...(plan.inspector ? [{ at: plan.dayLength * 0.12, lost: false, happy: plan.inspector.pleased, inspector: true }] : []),
+      ...group(plan.served, false),
+      ...group(plan.lost, true),
+      ...(plan.inspector ? [{ at: plan.dayLength * 0.12, size: 1, lost: false, happy: plan.inspector.pleased, inspector: true }] : []),
     ].sort((a, b) => a.at - b.at);
   }
 
-  /** Pays everyone still inside at closing time and returns the total. */
+  /** Pays everyone still eating at closing time and returns the total. */
   closeUp(): number {
     let total = 0;
-    for (const a of this.agents) if (!a.lost && a.phase !== "leaving") { total += a.bill; this.sendHome(a, false); }
+    for (const p of this.parties) {
+      if (p.lost || p.phase === "leaving") continue;
+      if (p.phase === "eating" || p.phase === "to-seat") total += this.bill(p);
+      this.sendHome(p, p.phase === "eating");
+    }
+    this.select(undefined);
     this.arrivals = [];
     return total;
   }
 
-  get busySeats(): ReadonlyArray<number> { return this.taken.flatMap((t, i) => (t ? [i] : [])); }
-
   update(dt: number, payments: Payment[]): void {
-    if (!this.layout) return;
+    if (!this.layout || !this.plan) return;
     this.clock += dt;
     while (this.arrivals[0] && this.arrivals[0].at <= this.clock) {
       const a = this.arrivals.shift();
-      if (a) this.spawn(a.lost, a.happy, a.inspector);
+      if (a) this.spawn(a.size, a.lost, a.happy, a.inspector);
     }
-    let queueIndex = 0;
-    for (const a of this.agents) {
-      switch (a.phase) {
-        case "arriving":
-        case "to-seat":
-        case "leaving":
-          if (this.walk(a, dt)) this.arrive(a);
+    let spot = 0;
+    for (const p of this.parties) {
+      switch (p.phase) {
+        case "arriving": case "to-seat": case "leaving":
+          if (this.walk(p, dt)) this.arrive(p);
           break;
-        case "queued": {
-          const slot = this.layout.queue[Math.min(queueIndex++, this.layout.queue.length - 1)];
-          if (slot) a.person.position.lerp(new THREE.Vector3(slot.x, 0, slot.z), 0.1);
-          a.timer += dt;
-          if (a.lost && a.timer > GIVE_UP_AFTER) { this.showEmote(a, false); this.sendHome(a, false); }
-          else if (!a.lost) this.trySeat(a);
+        case "queued":
+          this.stand(p, spot++);
+          p.waited += dt;
+          if (p.lost) { if (p.waited > GIVE_UP_AFTER) { this.showEmote(p, false); this.sendHome(p, false); } break; }
+          this.updatePatience(p);
+          // First in line gets seated by staff once they've waited long enough.
+          if (p.waited >= STAFF_SEAT_AFTER && this.firstWaiting() === p) this.seatAt(p, this.host.bestTable(p.members.length), "staff");
           break;
-        }
         case "eating":
-          a.timer -= dt;
-          this.bobHead(a.person, a.timer);
-          if (a.timer <= 0) {
-            payments.push({ amount: a.bill, at: a.person.position.clone(), happy: a.happy, inspector: !!a.person.userData.inspector });
-            this.showEmote(a, a.happy);
-            this.sendHome(a, true);
+          p.timer -= dt;
+          p.members.forEach((m, i) => this.bobHead(m, p.timer + i));
+          if (p.timer <= 0) {
+            payments.push({ amount: this.bill(p), at: p.members[0]?.position.clone() ?? v(0, 0), happy: p.happy, inspector: p.inspector });
+            this.showEmote(p, p.happy);
+            if (p.table !== undefined) { this.host.leave(p.table, this.clock); this.addClearTag(p.table); }
+            this.sendHome(p, true);
           }
           break;
       }
-      this.tickEmote(a, dt);
+      this.tickEmote(p, dt);
     }
-    this.agents = this.agents.filter((a) => {
-      if (a.phase !== "leaving" || a.path.length) return true;
-      this.release(a);
+    for (const table of this.host.dueForStaff(this.clock, this.plan.staffClearAfter)) this.clearTable(table, "staff");
+    this.updateClearRings();
+    this.parties = this.parties.filter((p) => {
+      if (p.phase !== "leaving" || p.paths.some((path) => path.length)) return true;
+      this.release(p);
       return false;
     });
   }
 
-  private spawn(lost: boolean, happy: boolean, inspector = false): void {
+  // ---------- player taps ----------
+
+  private tapParty(p: Party): void {
+    if (p.phase !== "queued") return;
+    if (this.selected === p) return this.select(undefined);
+    this.select(p);
+    this.onHost("select");
+  }
+
+  private tapTable(table: number): void {
+    const p = this.selected;
+    if (!p || p.phase !== "queued") return;
+    if (!this.seatAt(p, table, "you")) { this.onHost("wrong"); return; }
+    this.onHost("seat");
+  }
+
+  private select(p: Party | undefined): void {
+    this.selected?.tag?.el.classList.remove("selected");
+    this.selected = p;
+    p?.tag?.el.classList.add("selected");
+    this.updateMarkers();
+  }
+
+  // ---------- seating and clearing ----------
+
+  private seatAt(p: Party, table: number, by: Who): boolean {
     const layout = this.layout;
-    if (!layout || !this.plan) return;
-    const person = inspector ? createPerson("inspector", 999) : this.pool.pop() ?? createPerson("diner", this.seed++);
-    person.userData.inspector = inspector;
+    if (!layout || table < 0 || !this.host.seat(p.id, p.members.length, table, by)) return false;
+    if (this.selected === p) this.select(undefined);
+    p.table = table;
+    p.phase = "to-seat";
+    this.removeTag(p);
+    const inside = v(layout.door.x, layout.door.z - 0.5);
+    p.paths = this.seatsAt(table).slice(0, p.members.length).map((i) => {
+      const seat = this.seats[i];
+      if (!seat) return [inside];
+      const side = seat.facing === 0 || seat.facing === Math.PI;
+      return [inside, v(seat.x + (side ? 0.55 : 0), seat.z + (side ? 0 : 0.55)), v(seat.x, seat.z)];
+    });
+    this.updateMarkers();
+    return true;
+  }
+
+  private clearTable(table: number, by: Who): void {
+    if (!this.host.clear(table, by)) return;
+    this.clearTags.get(table)?.obj.removeFromParent();
+    this.clearTags.delete(table);
+    this.syncPlates();
+    this.updateMarkers();
+    if (by === "you") this.onHost("clear");
+  }
+
+  private firstWaiting(): Party | undefined {
+    return this.parties.find((p) => p.phase === "queued" && !p.lost && this.host.bestTable(p.members.length) >= 0);
+  }
+
+  private seatsAt(table: number): number[] {
+    return this.seats.flatMap((s, i) => (s.table === table ? [i] : []));
+  }
+
+  private tableCentre(table: number): THREE.Vector3 {
+    const t = this.layout?.tableSlots[table];
+    return v(t?.x ?? 0, t?.z ?? 0);
+  }
+
+  // ---------- markers and tags ----------
+
+  private rebuildMarkers(): void {
+    for (const m of this.seatMarkers) m?.obj.removeFromParent();
+    this.seatMarkers = this.host.tables.map((_, table) => {
+      const m = button("seat-marker", `Seat here <small>${this.host.capacity(table)}</small>`, `Seat them at table ${table + 1}, ${this.host.capacity(table)} seats`, () => this.tapTable(table));
+      m.obj.position.copy(this.tableCentre(table)).setY(1.05);
+      this.markers.add(m.obj);
+      return m;
+    });
+    for (const [table, tag] of this.clearTags) tag.obj.position.copy(this.tableCentre(table)).setY(1.3);
+    this.updateMarkers();
+  }
+
+  /** "Seat here" shows on every table that fits the selected party. */
+  private updateMarkers(): void {
+    const size = this.selected?.members.length;
+    this.seatMarkers.forEach((m, table) => { if (m) m.obj.visible = size !== undefined && this.host.fits(table, size); });
+  }
+
+  private addTag(p: Party): void {
+    const n = p.members.length;
+    const tag = button("party-tag", `<i class="req-ring" aria-hidden="true"></i><b>${n}</b><span>${n === 1 ? "guest" : "guests"}</span>`, `Party of ${n} waiting. Tap, then tap a table`, () => this.tapParty(p));
+    tag.obj.position.set(0, 1.95, 0);
+    p.members[0]?.add(tag.obj);
+    p.tag = tag;
+  }
+
+  private removeTag(p: Party): void {
+    p.tag?.obj.removeFromParent();
+    p.tag = undefined;
+  }
+
+  private updatePatience(p: Party): void {
+    const left = Math.max(0, 1 - p.waited / STAFF_SEAT_AFTER);
+    p.tag?.el.style.setProperty("--left", left.toFixed(3));
+    p.tag?.el.classList.toggle("no-table", this.host.bestTable(p.members.length) < 0);
+  }
+
+  private addClearTag(table: number): void {
+    if (this.clearTags.has(table)) return;
+    const tag = button("clear-tag", `<i class="req-ring" aria-hidden="true"></i><b>Clear</b>`, `Clear table ${table + 1}`, () => this.clearTable(table, "you"));
+    tag.obj.position.copy(this.tableCentre(table)).setY(1.3);
+    this.markers.add(tag.obj);
+    this.clearTags.set(table, tag);
+  }
+
+  private updateClearRings(): void {
+    const after = this.plan?.staffClearAfter ?? 1;
+    this.host.tables.forEach((t, table) => {
+      if (t.kind !== "dirty") return;
+      this.clearTags.get(table)?.el.style.setProperty("--left", Math.max(0, 1 - (this.clock - t.since) / after).toFixed(3));
+    });
+  }
+
+  /** Plates show while people eat and stay as dirty dishes until the table is cleared. */
+  private syncPlates(): void {
+    const show = new Set<number>();
+    for (const p of this.parties) if (p.phase === "eating" && p.table !== undefined) for (const i of this.seatsAt(p.table).slice(0, p.members.length)) show.add(i);
+    this.host.tables.forEach((t, table) => { if (t.kind === "dirty") for (const i of this.seatsAt(table)) show.add(i); });
+    this.plates.forEach((plate, i) => { if (plate) plate.visible = show.has(i); });
+  }
+
+  // ---------- walking ----------
+
+  private spawn(size: number, lost: boolean, happy: boolean, inspector = false): void {
+    const layout = this.layout;
+    if (!layout) return;
     const from = pickOne(this.rng, [layout.streetLeft, layout.streetRight]);
-    person.position.set(from.x, 0, from.z + between(this.rng, -0.2, 0.2));
-    person.scale.setScalar(1);
-    person.visible = true;
-    this.parent.add(person);
-    const outside = new THREE.Vector3(layout.door.x, 0, layout.door.z + 0.7);
-    this.agents.push({ person, lost, happy, bill: lost ? 0 : this.plan.billEach, phase: "arriving", path: [outside], timer: 0 });
+    const members = Array.from({ length: size }, (_, i) => {
+      const person = inspector ? createPerson("inspector", 999) : this.pool.pop() ?? createPerson("diner", this.seed++);
+      person.userData.inspector = inspector;
+      person.position.set(from.x + i * 0.35 * Math.sign(-from.x || 1), 0, from.z + between(this.rng, -0.2, 0.2));
+      person.scale.setScalar(1);
+      person.visible = true;
+      this.parent.add(person);
+      return person;
+    });
+    const outside = v(layout.door.x, layout.door.z + 0.7);
+    const p: Party = { id: this.nextId++, members, lost, happy, inspector, phase: "arriving", paths: members.map((_, i) => [v(outside.x - i * 0.3, outside.z + (i % 2) * 0.3)]), timer: 0, waited: 0 };
+    this.parties.push(p);
   }
 
-  private arrive(a: Agent): void {
-    if (a.phase === "arriving") {
-      a.phase = "queued";
-      a.timer = 0;
-      if (!a.lost) this.trySeat(a);
-    } else if (a.phase === "to-seat" && a.seat !== undefined) {
-      const seat = this.seats[a.seat];
-      if (!seat || !this.plan) { this.sendHome(a, false); return; }
-      sit(a.person).position.set(seat.x, 0, seat.z);
-      a.person.rotation.y = seat.facing;
-      a.phase = "eating";
-      a.timer = this.plan.dayLength * (a.person.userData.inspector ? 0.3 : between(this.rng, 0.1, 0.16));
-      const plate = this.plates[a.seat];
-      if (plate) plate.visible = true;
+  private arrive(p: Party): void {
+    if (p.phase === "arriving") {
+      p.phase = "queued";
+      p.waited = 0;
+      if (!p.lost) this.addTag(p);
+    } else if (p.phase === "to-seat" && p.table !== undefined && this.plan) {
+      this.seatsAt(p.table).slice(0, p.members.length).forEach((i, k) => {
+        const seat = this.seats[i], m = p.members[k];
+        if (!seat || !m) return;
+        sit(m).position.set(seat.x, 0, seat.z);
+        m.rotation.y = seat.facing;
+      });
+      p.phase = "eating";
+      p.timer = this.plan.dayLength * (p.inspector ? 0.3 : between(this.rng, 0.1, 0.16));
+      this.syncPlates();
     }
   }
 
-  private trySeat(a: Agent): void {
-    const layout = this.layout;
-    // First in line goes first.
-    const first = this.agents.find((x) => x.phase === "queued" && !x.lost);
-    if (!layout || first !== a) return;
-    const free = this.taken.findIndex((t) => !t);
-    if (free < 0) return;
-    const seat = this.seats[free];
-    if (!seat) return;
-    this.taken[free] = true;
-    a.seat = free;
-    a.phase = "to-seat";
-    const inside = new THREE.Vector3(layout.door.x, 0, layout.door.z - 0.5);
-    const aisle = new THREE.Vector3(seat.x + (seat.facing === 0 || seat.facing === Math.PI ? 0.55 : 0), 0, seat.z + (seat.facing === 0 || seat.facing === Math.PI ? 0 : 0.55));
-    a.path = [inside, aisle, new THREE.Vector3(seat.x, 0, seat.z)];
+  /**
+   * Waiting parties line up outside along the front, a little apart, members huddled together; a long line
+   * wraps into a second row. Only the first few show a tag, so the screen doesn't fill up with buttons.
+   */
+  private stand(p: Party, spot: number): void {
+    const first = this.layout?.queue[0];
+    if (!first) return;
+    const perRow = 6, row = Math.floor(spot / perRow) % 2, col = spot % perRow;
+    const x = first.x - col * 0.85, z = first.z + row * 1.0;
+    if (p.tag) p.tag.obj.visible = spot < VISIBLE_TAGS;
+    p.members.forEach((m, i) => {
+      m.position.lerp(v(x - (i % 2) * 0.28, z + Math.floor(i / 2) * 0.3 + (i % 2) * 0.08), 0.12);
+      m.position.y = 0;
+      m.rotation.y = Math.PI;
+    });
   }
 
-  private sendHome(a: Agent, fromSeat: boolean): void {
+  private sendHome(p: Party, fromSeat: boolean): void {
     const layout = this.layout;
-    if (a.seat !== undefined) {
-      this.taken[a.seat] = false;
-      const plate = this.plates[a.seat];
-      if (plate) plate.visible = false;
-      a.seat = undefined;
-    }
-    a.person.position.y = 0;
-    a.phase = "leaving";
-    if (!layout) { a.path = []; return; }
+    if (p.table !== undefined && p.phase !== "eating") this.host.release(p.table);
+    if (p.phase === "eating" && p.table !== undefined && this.host.tables[p.table]?.kind === "taken") this.host.release(p.table);
+    if (this.selected === p) this.select(undefined);
+    this.removeTag(p);
+    p.table = undefined;
+    p.phase = "leaving";
+    p.members.forEach((m) => { m.position.y = 0; });
+    this.syncPlates();
+    this.updateMarkers();
+    if (!layout) { p.paths = p.members.map(() => []); return; }
     const exit = pickOne(this.rng, [layout.streetLeft, layout.streetRight]);
-    a.path = [
-      ...(fromSeat ? [new THREE.Vector3(layout.door.x, 0, layout.door.z - 0.5)] : []),
-      new THREE.Vector3(layout.door.x, 0, layout.door.z + 0.7),
-      new THREE.Vector3(exit.x, 0, exit.z),
-    ];
+    p.paths = p.members.map((_, i) => [
+      ...(fromSeat ? [v(layout.door.x, layout.door.z - 0.5)] : []),
+      v(layout.door.x, layout.door.z + 0.7),
+      v(exit.x + i * 0.3, exit.z),
+    ]);
   }
 
-  /** Moves along the path; true when the last point is reached. */
-  private walk(a: Agent, dt: number): boolean {
-    const target = a.path[0];
-    if (!target) return true;
-    const p = a.person.position;
-    const dx = target.x - p.x, dz = target.z - p.z, dist = Math.hypot(dx, dz);
+  /** Moves every member along their path; true once all have arrived. */
+  private walk(p: Party, dt: number): boolean {
     const step = WALK_SPEED * dt;
-    if (dist <= step) {
-      p.set(target.x, 0, target.z);
-      a.path.shift();
-      return a.path.length === 0;
-    }
-    p.x += (dx / dist) * step;
-    p.z += (dz / dist) * step;
-    p.y = Math.abs(Math.sin(this.clock * 12 + a.bill)) * 0.05;
-    a.person.rotation.y = Math.atan2(dx, dz);
-    return false;
+    p.members.forEach((m, i) => {
+      const path = p.paths[i];
+      const target = path?.[0];
+      if (!path || !target) return;
+      const pos = m.position;
+      const dx = target.x - pos.x, dz = target.z - pos.z, dist = Math.hypot(dx, dz);
+      if (dist <= step) { pos.set(target.x, 0, target.z); path.shift(); return; }
+      pos.x += (dx / dist) * step;
+      pos.z += (dz / dist) * step;
+      pos.y = Math.abs(Math.sin(this.clock * 12 + i + p.id)) * 0.05;
+      m.rotation.y = Math.atan2(dx, dz);
+    });
+    return p.paths.every((path) => path.length === 0);
   }
+
+  private bill(p: Party): number { return p.lost ? 0 : (this.plan?.billEach ?? 0) * p.members.length; }
 
   private bobHead(person: THREE.Group, t: number): void {
     const head = person.userData.head as THREE.Object3D | undefined;
     if (head) head.position.y = 0.92 + Math.max(0, Math.sin(t * 6)) * 0.035;
   }
 
-  private showEmote(a: Agent, happy: boolean): void {
-    const sprite = a.emote ?? new THREE.Sprite(happy ? this.happyFace : this.angryFace);
+  private showEmote(p: Party, happy: boolean): void {
+    const leader = p.members[0];
+    if (!leader) return;
+    const sprite = p.emote ?? new THREE.Sprite(happy ? this.happyFace : this.angryFace);
     sprite.material = happy ? this.happyFace : this.angryFace;
     sprite.scale.setScalar(0.42);
     sprite.position.set(0, 1.45, 0);
     sprite.visible = true;
     sprite.userData.life = EMOTE_SECONDS;
-    a.person.add(sprite);
-    a.emote = sprite;
+    leader.add(sprite);
+    p.emote = sprite;
   }
 
-  private tickEmote(a: Agent, dt: number): void {
-    const e = a.emote;
+  private tickEmote(p: Party, dt: number): void {
+    const e = p.emote;
     if (!e?.visible) return;
     const life = (e.userData.life as number) - dt;
     e.userData.life = life;
@@ -261,10 +469,13 @@ export class CustomerFlow {
     if (life <= 0) e.visible = false;
   }
 
-  private release(a: Agent): void {
-    if (a.emote) a.emote.visible = false;
-    a.person.visible = false;
-    this.parent.remove(a.person);
-    if (!a.person.userData.inspector) this.pool.push(a.person);
+  private release(p: Party): void {
+    if (p.emote) p.emote.visible = false;
+    this.removeTag(p);
+    for (const m of p.members) {
+      m.visible = false;
+      this.parent.remove(m);
+      if (!m.userData.inspector) this.pool.push(m);
+    }
   }
 }

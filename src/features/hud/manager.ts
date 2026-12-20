@@ -107,7 +107,10 @@ export function requestBubble(r: ServiceRequest): HTMLButtonElement {
 export function serviceLines(r: DayResult): string {
   const prep = `<div class="ledger"><span>Cooked ${r.prepared} plates${r.market === "palengke" ? " (palengke)" : ""}</span><b>${r.soldOut ? `<em class="bad">sold out, ${r.soldOut} turned away</em>` : r.wasted ? `<em class="bad">${r.wasted} wasted</em>` : "just right"}</b></div>`;
   const sv = r.service;
-  if (!sv || sv.handled + sv.missed === 0) return prep;
+  if (!sv) return prep;
+  const parties = sv.seatedByYou + sv.seatedByStaff;
+  const host = parties ? `<div class="ledger"><span>Host stand: you seated ${sv.seatedByYou} of ${parties} groups${sv.clearedByYou ? `, cleared ${sv.clearedByYou} tables` : ""}</span><b>${sv.seatedByYou / parties >= 0.5 ? "★ nice" : "staff did most"}</b></div>` : "";
+  if (sv.handled + sv.missed === 0) return prep + host;
   const money = sv.tips - sv.comps - sv.repairs - sv.refunds;
-  return `${prep}<div class="ledger"><span>Floor: handled ${sv.handled} of ${sv.handled + sv.missed}${sv.walkouts ? ` · ${sv.walkouts} walked out` : ""}${sv.repairs ? " · fire damage" : ""}</span><b class="${money < 0 ? "bad" : "money"}">${signedPeso(money)}</b></div>`;
+  return `${prep}${host}<div class="ledger"><span>Floor: handled ${sv.handled} of ${sv.handled + sv.missed}${sv.walkouts ? ` · ${sv.walkouts} walked out` : ""}${sv.repairs ? " · fire damage" : ""}</span><b class="${money < 0 ? "bad" : "money"}">${signedPeso(money)}</b></div>`;
 }

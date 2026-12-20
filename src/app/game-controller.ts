@@ -4,7 +4,7 @@ import { Hud, inspectionCard, requestBubble, summaryCard, type View } from "@/fe
 import { MapScene } from "@/features/map-view";
 import {
   ALL_CITIES, REQUEST_INFO, actOneComplete, addNews, autoPrep, claimGoals, claimTrophies, closeDay, createGame, franchiseUnlocked, lossOf, parseSave, planDay,
-  planRequests, rollForecast, settleRequests, topProblem,
+  planRequests, rollForecast, settleRequests, topProblem, addHosting,
   type CommandResult, type DayResult, type GameState, type Prep, type ServiceRequest, type Speed,
 } from "@/features/restaurant";
 import { RestaurantScene, type CrowdPlan } from "@/features/restaurant-view";
@@ -14,6 +14,7 @@ import { readJson, writeJson } from "@/lib/storage";
 
 const HOW_TO_PLAY = `<h2>How to play</h2>
   <p><b>Every morning</b>, pick a special and how much food to cook.</p>
+  <p><b>At the door:</b> tap a waiting group, then tap a table that fits. When they leave, tap <b>Clear</b>. Do it yourself for tips and stars; staff are slower.</p>
   <p><b>During service</b>, bubbles pop up: complaints, spills, plates waiting, fires, VIPs. <b>Tap them before the ring runs out.</b></p>
   <p><b>After closing</b>, use Shop to grow. Follow the goal at the top. Your dream: three Golden Spoons.</p>`;
 const TRACKS_OPEN = `<h2>Two trophy tracks are open!</h2>
@@ -57,7 +58,7 @@ export class GameController {
   constructor(worldRoot: HTMLElement, hudRoot: HTMLElement, private readonly rng: Rng = mathRng) {
     this.worldRoot = worldRoot;
     this.sound = new Sound(false);
-    this.scene = new RestaurantScene(worldRoot, rng, { onPaid: (amount, inspector) => this.onPaid(amount, inspector) });
+    this.scene = new RestaurantScene(worldRoot, rng, { onPaid: (amount, inspector) => this.onPaid(amount, inspector), onHost: (e) => this.onHost(e) });
     this.hud = new Hud(hudRoot, {
       state: () => this.state,
       run: (cmd) => this.run(cmd),
@@ -158,6 +159,8 @@ export class GameController {
       billEach: visible ? day.revenue / visible : 0,
       happyChance: Math.min(0.95, Math.max(0.1, (day.ratingAfter - 1.5) / 3)),
       dayLength: DAY_SECONDS,
+      // Cleaners get to dirty tables sooner; you're always fastest.
+      staffClearAfter: 12 / (1 + s.cleaners * 0.6 + s.servers * 0.2),
       inspector: day.inspection ? { pleased: day.inspection.passed } : undefined,
     };
     if (day.inspection) this.hud.toast("A mysterious guest in a trench coat just walked in…", "good");
@@ -171,7 +174,7 @@ export class GameController {
     if (!s || !day) return;
     this.onPaid(this.scene.closeUp(), false);
     for (const id of [...this.live.keys()]) this.missRequest(id, false);
-    const service = settleRequests(s, day, this.requests, this.handled);
+    const service = addHosting(settleRequests(s, day, this.requests, this.handled), this.scene.hostStats, day);
     this.requests = [];
     this.hud.setServiceMode(false);
     const actOneBefore = actOneComplete(s);
@@ -322,6 +325,10 @@ export class GameController {
       l.el.style.setProperty("--left", String(Math.max(0, l.left / REQUEST_INFO[r.kind].seconds)));
       if (l.left <= 0) this.missRequest(id, true);
     }
+  }
+
+  private onHost(e: "select" | "seat" | "clear" | "wrong"): void {
+    this.sound.play(e === "wrong" ? "fail" : e === "clear" ? "coin" : e === "seat" ? "buy" : "tap");
   }
 
   private handleRequest(id: number): void {

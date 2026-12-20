@@ -27,5 +27,6 @@ describe("layoutFor", () => {
     expect(layoutFor(1).walls).toBe(true);
   });
 
-  it("gives four seats per table", () => expect(seatsFor(layoutFor(1), 5)).toHaveLength(20));
+  it("mixes four-tops with two-tops (every third table)", () => expect(seatsFor(layoutFor(1), 5)).toHaveLength(4 + 2 + 4 + 4 + 2));
+  it("keeps booths at four seats", () => expect(seatsFor(layoutFor(3), 3)).toHaveLength(12));
 });
