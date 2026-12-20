@@ -72,14 +72,19 @@ function setOff(s: GameState, id: number, off: "rest" | "train"): CommandResult 
   return { ok: true, message: off === "rest" ? `${chef.name} gets tomorrow off.` : `${chef.name} is off to cooking class.` };
 }
 
-/** After service: workers get tired (more so on busy days), people who were off come back. */
-export function endShift(s: GameState, busy: number): void {
+/**
+ * After service: whoever worked gets tired (more so on busy days); whoever had the day off comes back.
+ * `wasOff` is who was off when the day started, so a day off booked during service still counts for tomorrow.
+ */
+export function endShift(s: GameState, busy: number, wasOff: ReadonlyArray<{ id: number; off: "rest" | "train" }>): void {
   s.chefs = s.chefs.map((c) => {
-    if (c.off === "rest") return { ...c, off: undefined, energy: 1 };
-    if (c.off === "train") {
+    const off = wasOff.find((o) => o.id === c.id)?.off;
+    if (off === "rest") return { ...c, off: undefined, energy: 1 };
+    if (off === "train") {
       addNews(s, `${c.name} finished cooking class and is now a ${c.skill + 1}-star cook.`, "good");
       return { ...c, off: undefined, skill: c.skill + 1, energy: clamp(c.energy + 0.3, 0, 1) };
     }
+    if (c.off) return c; // booked off during service: rests tomorrow
     return { ...c, energy: clamp(c.energy - (0.1 + 0.12 * clamp(busy, 0, 1)), 0, 1) };
   });
 }

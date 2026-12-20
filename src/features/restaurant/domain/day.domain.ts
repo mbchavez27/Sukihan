@@ -60,7 +60,8 @@ export function planDay(s: GameState, rng: Rng, prep: Prep = autoPrep(s)): DayRe
   const royalties = totalRoyalties(s);
   return {
     day, demand, served, lost: demand - served, limit: canServe < demand ? tightestLimit(cap) : "none", avgBill,
-    prepared, soldOut, wasted: prepared - served, market, special: prep.special && s.dishes.includes(prep.special) ? prep.special : undefined,
+    prepared, soldOut, wasted: prepared - served, market,
+    chefsOff: s.chefs.flatMap((c) => (c.off ? [{ id: c.id, off: c.off }] : [])), special: prep.special && s.dishes.includes(prep.special) ? prep.special : undefined,
     revenue, ingredients, wages, rent, royalties, profit: revenue + royalties - ingredients - wages - rent - fine, mood,
     ratingBefore: s.rating, ratingAfter, fameBefore: s.fame, fameAfter, cleanlinessAfter,
     inspection: judgeInspection(s, mood, ratingAfter),
@@ -88,7 +89,7 @@ export function closeDay(s: GameState, planned: DayResult, alreadyCredited = 0, 
   s.history = [...s.history, r].slice(-MAX_HISTORY);
   s.forecast = undefined;
   rememberSpecial(s, r.special);
-  endShift(s, r.served / Math.max(1, capacity(s).kitchen));
+  endShift(s, r.served / Math.max(1, capacity(s).kitchen), r.chefsOff);
   applyInspection(s, r);
   const news = mishapNews(r);
   if (news) addNews(s, news, "bad");

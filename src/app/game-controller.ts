@@ -1,10 +1,11 @@
 import { DAY_SECONDS, HUD_REFRESH_MS, MAX_VISIBLE_DINERS, MAX_VISIBLE_WALKOUTS, SAVE_KEY } from "@/config/constants";
 import type { CityId } from "@/features/game-data";
-import { Hud, inspectionCard, summaryCard, type View } from "@/features/hud";
+import { Hud, inspectionCard, requestBubble, summaryCard, type View } from "@/features/hud";
 import { MapScene } from "@/features/map-view";
 import {
-  ALL_CITIES, actOneComplete, addNews, claimGoals, claimTrophies, closeDay, createGame, franchiseUnlocked, lossOf, parseSave, planDay, topProblem,
-  type CommandResult, type DayResult, type GameState, type Speed,
+  ALL_CITIES, REQUEST_INFO, actOneComplete, addNews, autoPrep, claimGoals, claimTrophies, closeDay, createGame, franchiseUnlocked, lossOf, parseSave, planDay,
+  planRequests, rollForecast, settleRequests, topProblem,
+  type CommandResult, type DayResult, type GameState, type Prep, type ServiceRequest, type Speed,
 } from "@/features/restaurant";
 import { RestaurantScene, type CrowdPlan } from "@/features/restaurant-view";
 import { mathRng, type Rng } from "@/lib/rng";
@@ -12,13 +13,22 @@ import { Sound } from "@/lib/sound";
 import { readJson, writeJson } from "@/lib/storage";
 
 const HOW_TO_PLAY = `<h2>How to play</h2>
-  <p><b>Customers come, eat and pay.</b> Watch them walk in.</p>
-  <p><b>Tap Shop</b> to buy tables, stoves, staff, dishes and decor.</p>
-  <p><b>Follow the goal</b> at the top. If something's wrong, a bubble pops up over your place. Tap it to fix it.</p>`;
+  <p><b>Every morning</b>, pick a special and how much food to cook.</p>
+  <p><b>During service</b>, bubbles pop up: complaints, spills, plates waiting, fires, VIPs. <b>Tap them before the ring runs out.</b></p>
+  <p><b>After closing</b>, use Shop to grow. Follow the goal at the top. Your dream: three Golden Spoons.</p>`;
 const TRACKS_OPEN = `<h2>Two trophy tracks are open!</h2>
   <p><b>Golden Spoons:</b> make this the best restaurant in the country. Tap <b>Spoons</b> to see what the inspector wants.</p>
   <p><b>Franchise:</b> tap <b>Map</b> and open branches across the Philippines. They send money home every day.</p>
   <p>Do both to become the <b>Pambansang Kainan</b>.</p>`;
+
+const HANDLED: Readonly<Record<ServiceRequest["kind"], string>> = {
+  complaint: "Sorry said, halo-halo on the house. They stayed.", spill: "Mopped up. No one slipped.", tip: "Salamat po! Tip pocketed.",
+  "order-up": "Plates out while they're hot.", fire: "Fire out! Kitchen saved.", vip: "The VIP loved the welcome.",
+};
+const MISSED: Readonly<Record<ServiceRequest["kind"], string>> = {
+  complaint: "Ignored complaint. They walked out without paying.", spill: "Nobody mopped. The floor's a mess.", tip: "The happy guest left without tipping.",
+  "order-up": "Plates went cold at the window.", fire: "The fire spread! Repairs needed.", vip: "The VIP felt snubbed.",
+};
 
 /** Marks that the "two tracks are open" card was shown. */
 const TRACKS_SEEN = "tracks-open-seen";
@@ -38,6 +48,11 @@ export class GameController {
   private lastFrame = performance.now();
   private lastHud = 0;
   private hudDirty = true;
+  /** Today's live requests: waiting to pop, on screen (with seconds left), and the ones handled. */
+  private requests: ServiceRequest[] = [];
+  private live = new Map<number, { left: number; el: HTMLElement }>();
+  private handled = new Set<number>();
+  private missed = new Set<number>();
 
   constructor(worldRoot: HTMLElement, hudRoot: HTMLElement, private readonly rng: Rng = mathRng) {
     this.worldRoot = worldRoot;
@@ -52,6 +67,7 @@ export class GameController {
       setMuted: (muted) => { if (this.state) this.state.muted = muted; this.sound.setMuted(muted); this.hud.render(true, this.paidToday); },
       requestNewGame: () => this.confirmNewGame(),
       onDialogChange: (open) => { this.dialogOpen = open; },
+      dayRunning: () => !!this.today,
     });
     this.scene.setBubble(this.hud.bubble);
     addEventListener("visibilitychange", () => { if (document.hidden) this.save(); });
@@ -73,6 +89,7 @@ export class GameController {
 
   private load(s: GameState, fresh: boolean): void {
     this.state = s;
+    if (s.marketStock === 0) rollForecast(s, this.rng);
     this.sound.setMuted(s.muted);
     this.claimGoals(s, false);
     this.scene.sync(s);
@@ -107,12 +124,31 @@ export class GameController {
     if (this.state && this.map) this.map.sync(this.state, this.hud.selectedCity);
   }
 
-  /** Plans a new business day and sends the crowd in. */
+  /** The morning: the prep card (or the automatic plan), then the doors open. */
   private openDay(): void {
     const s = this.state;
     if (!s) return;
-    const day = planDay(s, this.rng);
+    this.scene.sync(s);
+    if (s.autoPrep) {
+      const prep = autoPrep(s);
+      this.hud.toast(`Auto-prepped ${prep.plates} plates from the ${prep.market === "palengke" ? "palengke" : "supplier"}.`, "good");
+      this.startService(prep);
+    } else this.hud.morningPrep(s, (prep) => this.startService(prep));
+  }
+
+  /** Plans the business day from the morning prep and sends the crowd in. */
+  private startService(prep: Prep): void {
+    const s = this.state;
+    if (!s) return;
+    const day = planDay(s, this.rng, prep);
     this.today = day;
+    this.requests = planRequests(s, day, this.rng);
+    this.handled = new Set();
+    this.missed = new Set();
+    this.scene.clearRequests();
+    this.live.clear();
+    this.scene.sync(s, day.chefsOff.map((c) => c.id));
+    this.hud.setServiceMode(true);
     this.dayClock = 0;
     this.paidToday = 0;
     const visible = Math.min(day.served, MAX_VISIBLE_DINERS);
@@ -134,13 +170,18 @@ export class GameController {
     const s = this.state, day = this.today;
     if (!s || !day) return;
     this.onPaid(this.scene.closeUp(), false);
+    for (const id of [...this.live.keys()]) this.missRequest(id, false);
+    const service = settleRequests(s, day, this.requests, this.handled);
+    this.requests = [];
+    this.hud.setServiceMode(false);
     const actOneBefore = actOneComplete(s);
-    closeDay(s, day, this.paidToday);
+    const booked = closeDay(s, day, this.paidToday, service);
+    rollForecast(s, this.rng);
     this.today = undefined;
     const loss = lossOf(s);
     if (loss) return this.gameOver(s, loss.title, loss.line);
     this.claimGoals(s, true);
-    const problem = topProblem(s, day);
+    const problem = topProblem(s, booked);
     this.hud.setProblem(problem);
     this.scene.sync(s);
     this.syncMap();
@@ -149,8 +190,8 @@ export class GameController {
 
     // Big moments come one after another, then the usual summary.
     const cards: Array<(next: () => void) => void> = [];
-    if (day.inspection) {
-      const i = day.inspection;
+    if (booked.inspection) {
+      const i = booked.inspection;
       cards.push((next) => {
         this.sound.play("drumroll");
         setTimeout(() => this.sound.play(i.passed ? "fanfare" : "fail"), 1100);
@@ -172,7 +213,7 @@ export class GameController {
     if (!actOneBefore && actOneComplete(s)) {
       cards.push((next) => { this.hud.celebrate(); this.hud.dialog.card(`<h2>Act 1 complete!</h2><p>${s.brand} went from a street stall to a real restaurant in ${s.day} days. Now chase Golden Spoons and open branches across the country.</p>`, [{ label: "Keep cooking", onChoose: next }]); });
     }
-    if (!s.skipSummaries) cards.push((next) => this.showSummary(day, next));
+    if (!s.skipSummaries) cards.push((next) => this.showSummary(booked, next));
     const run = (i: number) => { const c = cards[i]; if (c) c(() => run(i + 1)); else this.openDay(); };
     run(0);
   }
@@ -246,6 +287,7 @@ export class GameController {
     const gameDt = running && s ? realDt * s.speed : 0;
     if (running) {
       this.dayClock += gameDt;
+      this.tickRequests(realDt);
       if (this.dayClock >= DAY_SECONDS) this.closeDayAndReport();
     }
     if (this.hudDirty && now - this.lastHud > HUD_REFRESH_MS) {
@@ -258,6 +300,47 @@ export class GameController {
     this.scene.frame(now, gameDt, progress);
     this.map?.frame(now);
     requestAnimationFrame((t) => this.frame(t));
+  }
+
+  // ---------- live requests ----------
+
+  /** Pops requests when their time comes and counts down the ones on screen. Timers stop while paused. */
+  private tickRequests(realDt: number): void {
+    const progress = this.dayClock / DAY_SECONDS;
+    for (const r of this.requests) {
+      if (r.at > progress || this.live.has(r.id) || this.handled.has(r.id) || this.missed.has(r.id)) continue;
+      const el = requestBubble(r);
+      el.addEventListener("click", (e) => { e.stopPropagation(); this.handleRequest(r.id); });
+      this.scene.addRequest(r.id, r.kind, el);
+      this.live.set(r.id, { left: REQUEST_INFO[r.kind].seconds, el });
+      this.sound.play(REQUEST_INFO[r.kind].good ? "tap" : "grumble");
+    }
+    for (const [id, l] of this.live) {
+      const r = this.requests.find((x) => x.id === id);
+      if (!r) continue;
+      l.left -= realDt;
+      l.el.style.setProperty("--left", String(Math.max(0, l.left / REQUEST_INFO[r.kind].seconds)));
+      if (l.left <= 0) this.missRequest(id, true);
+    }
+  }
+
+  private handleRequest(id: number): void {
+    const r = this.requests.find((x) => x.id === id);
+    if (!r || !this.live.has(id)) return;
+    this.handled.add(id);
+    this.live.delete(id);
+    this.scene.removeRequest(id);
+    this.sound.play(r.kind === "tip" || r.kind === "vip" ? "coin" : "buy");
+    this.hud.toast(HANDLED[r.kind], "good");
+  }
+
+  private missRequest(id: number, loud: boolean): void {
+    const r = this.requests.find((x) => x.id === id);
+    this.live.delete(id);
+    this.scene.removeRequest(id);
+    if (!r) return;
+    this.missed.add(id);
+    if (loud) { this.hud.toast(MISSED[r.kind]); this.sound.play("fail"); }
   }
 
   private save(): void {

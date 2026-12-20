@@ -1,8 +1,10 @@
 import { isCityId, type CityId } from "@/features/game-data";
 import {
   ALL_CITIES, MAX_SPOONS, bookInspector, daysLeft, buy, currentGoal, franchiseUnlocked, isItemKey, isShopTab, letGo, openFranchise, spoonCheck, stageOf,
-  trainFranchisees, type CommandResult, type GameState, type ItemKey, type NewsItem, type Problem, type ShopTab, type Speed,
+  trainFranchisees, callBack, restChef, trainChef, autoPrep,
+  type CommandResult, type GameState, type ItemKey, type NewsItem, type Prep, type Problem, type ShopTab, type Speed,
 } from "@/features/restaurant";
+import { clockTime, kitchenPanel, prepCard, updatePrep } from "./manager";
 import { peso, signedPeso } from "@/lib/format";
 import { Dialog } from "./components/dialog";
 import { confetti } from "./components/confetti";
@@ -23,6 +25,8 @@ export interface HudHost {
   readonly setMuted: (muted: boolean) => void;
   readonly requestNewGame: () => void;
   readonly onDialogChange: (open: boolean) => void;
+  /** True while customers are in; chef changes then start tomorrow. */
+  readonly dayRunning: () => boolean;
 }
 
 /** Exactly one sheet is open at a time. */
@@ -33,6 +37,7 @@ type Sheet =
   | { readonly kind: "news" }
   | { readonly kind: "spoons" }
   | { readonly kind: "franchise" }
+  | { readonly kind: "kitchen" }
   | { readonly kind: "city"; readonly city: CityId };
 
 const SPEED_BUTTONS: ReadonlyArray<readonly [Speed, "pause" | "play" | "fast", string]> = [[0, "pause", "Pause"], [1, "play", "Play"], [3, "fast", "Fast"]];
@@ -47,13 +52,13 @@ export class Hud {
   private interacting = false;
   private lastNews?: NewsItem;
   private readonly root: HTMLElement;
-  private readonly el: Record<"brand" | "stars" | "place" | "goal" | "fame" | "cash" | "today" | "clock" | "speeds" | "panel" | "toasts" | "chika" | "actions" | "mute", HTMLElement>;
+  private readonly el: Record<"brand" | "stars" | "place" | "goal" | "fame" | "cash" | "today" | "clock" | "speeds" | "panel" | "toasts" | "chika" | "actions" | "mute" | "time", HTMLElement>;
 
   constructor(root: HTMLElement, private readonly host: HudHost) {
     this.root = root;
     root.innerHTML = skeleton();
     const q = (sel: string) => { const n = root.querySelector<HTMLElement>(sel); if (!n) throw new Error(`HUD element missing: ${sel}`); return n; };
-    this.el = { brand: q("#hud-brand"), stars: q("#hud-stars"), place: q("#hud-place"), goal: q("#hud-goal"), fame: q("#hud-fame"), cash: q("#hud-cash"), today: q("#hud-today"), clock: q("#hud-clock-arc"), speeds: q("#hud-speeds"), panel: q("#hud-panel"), toasts: q("#hud-toasts"), chika: q("#hud-chika"), actions: q("#hud-actions"), mute: q("#hud-mute") };
+    this.el = { brand: q("#hud-brand"), stars: q("#hud-stars"), place: q("#hud-place"), goal: q("#hud-goal"), fame: q("#hud-fame"), cash: q("#hud-cash"), today: q("#hud-today"), clock: q("#hud-clock-arc"), speeds: q("#hud-speeds"), panel: q("#hud-panel"), toasts: q("#hud-toasts"), chika: q("#hud-chika"), actions: q("#hud-actions"), mute: q("#hud-mute"), time: q("#hud-time") };
     this.dialog = new Dialog(root, (open) => host.onDialogChange(open));
     this.bubble = document.createElement("button");
     this.bubble.className = "problem-bubble";
@@ -76,6 +81,9 @@ export class Hud {
     this.bubble.classList.toggle("good", !!p?.good);
     if (p) this.bubble.innerHTML = `<b>${esc(p.title)}</b><span>${esc(p.tip)}</span><em>${p.good ? "Tap to open" : "Tap to fix"}</em>`;
   }
+
+  /** During service the problem bubble shrinks to its title so requests stay in view. */
+  setServiceMode(on: boolean): void { this.bubble.classList.toggle("mini", on); }
 
   openShop(tab: ShopTab, highlight?: ItemKey): void {
     this.showView("restaurant");
@@ -122,6 +130,25 @@ export class Hud {
   /** Per-frame: the day clock. */
   frame(dayProgress: number): void {
     this.el.clock.style.strokeDashoffset = String(100 - dayProgress * 100);
+    const t = clockTime(dayProgress);
+    if (this.el.time.textContent !== t) this.el.time.textContent = t;
+  }
+
+  /** The morning card. Calls `onOpen` with the plan when the player opens the doors. */
+  morningPrep(s: GameState, onOpen: (prep: Prep) => void): void {
+    let prep = autoPrep(s);
+    this.dialog.card(`<div class="prep">${prepCard(s, prep)}</div>`, [{ label: "Open at 10 AM", onChoose: () => onOpen(prep) }]);
+    const body = this.root.querySelector<HTMLElement>(".dialog-backdrop .prep");
+    if (!body) return;
+    const redraw = () => { body.innerHTML = prepCard(s, prep); };
+    body.addEventListener("change", (e) => { const t = e.target; if (t instanceof HTMLInputElement && t.dataset.prep === "auto") s.autoPrep = t.checked; });
+    body.addEventListener("click", (e) => {
+      const t = (e.target as HTMLElement).closest<HTMLElement>("[data-prep], [data-action]");
+      if (!t) return;
+      if (t.dataset.prep && t.dataset.prep !== "auto") { prep = updatePrep(s, prep, t.dataset); redraw(); }
+      // Chef buttons run through the normal command path first; redraw after it.
+      else if (t.dataset.action) setTimeout(redraw, 0);
+    });
   }
 
   /** Fast path for money arriving during the day. */
@@ -137,6 +164,7 @@ export class Hud {
       case "shop": return this.openShop(p.fix.tab, p.fix.item);
       case "map": this.showView("map"); return this.setSheet({ kind: "franchise" });
       case "spoons": return this.setSheet({ kind: "spoons" });
+      case "chefs": return this.setSheet({ kind: "kitchen" });
     }
   }
 
@@ -167,7 +195,7 @@ export class Hud {
     const latest = s.news[0];
     if (!latest || latest === this.lastNews) return;
     this.lastNews = latest;
-    this.el.chika.innerHTML = `<p class="${latest.tone}">${esc(latest.text)}</p>`;
+    this.el.chika.innerHTML = `<span class="${latest.tone}">${esc(latest.text)}</span>`;
     this.el.chika.classList.remove("pop");
     void this.el.chika.offsetWidth;
     this.el.chika.classList.add("pop");
@@ -185,7 +213,9 @@ export class Hud {
       ${tracks ? (this.view === "map"
         ? `<button class="small-action" data-action="back" aria-label="Back to your restaurant">${icon("home")}<span>Kainan</span></button>`
         : `<button class="small-action ${s.franchises.length ? "" : "new"}" data-action="open-map">${icon("map")}<span>Map</span></button>`) : ""}
-      <button class="small-action" data-action="sheet" data-sheet="news" aria-pressed="${pressed("news")}">${icon("news")}<span>Chika</span></button>`;
+      ${s.chefs.length
+        ? `<button class="small-action ${s.chefs.some((c) => !c.off && c.energy < 0.3) ? "alert" : ""}" data-action="sheet" data-sheet="kitchen" aria-pressed="${pressed("kitchen")}">${icon("chef")}<span>Kitchen</span></button>`
+        : `<button class="small-action" data-action="sheet" data-sheet="news" aria-pressed="${pressed("news")}">${icon("news")}<span>Chika</span></button>`}`;
   }
 
   private setSheet(sheet: Sheet): void {
@@ -205,6 +235,7 @@ export class Hud {
         case "news": return newsPanel(s);
         case "spoons": return spoonsPanel(s);
         case "franchise": return franchisePanel(s);
+        case "kitchen": return kitchenPanel(s, this.host.dayRunning());
         case "city": return cityPanel(s, sh.city);
       }
     })();
@@ -225,7 +256,7 @@ export class Hud {
         const want = d.sheet;
         if (this.sheet.kind === want) return this.setSheet({ kind: "none" });
         if (want === "shop") { const c = this.host.state(); const t = c && coachTarget(c); return this.openShop(this.problem?.fix.kind === "shop" ? this.problem.fix.tab : t?.tab ?? "tables"); }
-        if (want === "goals" || want === "news" || want === "spoons") { if (want === "spoons") this.showView("restaurant"); return this.setSheet({ kind: want }); }
+        if (want === "goals" || want === "news" || want === "spoons" || want === "kitchen") { if (want === "spoons") this.showView("restaurant"); return this.setSheet({ kind: want }); }
         return;
       }
       case "open-map": this.showView("map"); return this.setSheet({ kind: "franchise" });
@@ -236,6 +267,9 @@ export class Hud {
       case "let-go": { const role = d.role; if (role === "server" || role === "cleaner") this.host.run((s) => letGo(s, role)); return; }
       case "book-inspector": return this.host.run(bookInspector);
       case "train": return this.host.run(trainFranchisees);
+      case "chef-rest": return this.host.run((s) => restChef(s, Number(d.chef)));
+      case "chef-train": return this.host.run((s) => trainChef(s, Number(d.chef)));
+      case "chef-back": return this.host.run((s) => callBack(s, Number(d.chef)));
       case "franchise": { const c = d.city; if (c && isCityId(c)) this.host.run((s) => openFranchise(s, c)); return; }
       case "city": { const c = d.city; if (c && isCityId(c)) { this.host.focusCity(c); this.setSheet({ kind: "city", city: c }); } return; }
       case "speed": { const sp = Number(d.speed); if (sp === 0 || sp === 1 || sp === 3) this.host.setSpeed(sp); return; }
@@ -253,13 +287,13 @@ function skeleton(): string {
     <div class="hud-card goal-card" id="hud-goal" aria-live="polite"></div>
     <div class="hud-card fame-card" title="Fame: how many people know you">${icon("fame")}<b id="hud-fame"></b><small>fame</small></div>
   </div>
-  <div class="chika" id="hud-chika" aria-live="polite"></div>
+  <button class="chika" id="hud-chika" data-action="sheet" data-sheet="news" aria-live="polite" aria-label="Latest chika. Tap for all news"></button>
   <div class="hud-toasts" id="hud-toasts" aria-live="assertive"></div>
   <div class="hud-panel" id="hud-panel" hidden></div>
   <div class="hud-bottom">
     <div class="hb-money"><b id="hud-cash"></b><small id="hud-today"></small></div>
     <nav class="hb-actions" id="hud-actions" aria-label="Main"></nav>
-    <div class="hb-time"><svg class="clock" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="15.9" pathLength="100" class="clock-bg"/><circle id="hud-clock-arc" cx="18" cy="18" r="15.9" pathLength="100" class="clock-arc"/></svg>
+    <div class="hb-time"><svg class="clock" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="15.9" pathLength="100" class="clock-bg"/><circle id="hud-clock-arc" cx="18" cy="18" r="15.9" pathLength="100" class="clock-arc"/></svg><b class="clock-time" id="hud-time">10:00 AM</b>
       <div class="speeds" id="hud-speeds">${speeds}<button id="hud-mute" data-action="mute" aria-label="Sound on or off"></button></div></div>
   </div>`;
 }

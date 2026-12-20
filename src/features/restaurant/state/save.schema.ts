@@ -19,7 +19,7 @@ const dayResult = z.object({
   royalties: z.number().default(0),
   inspection: z.object({ spoon: z.number().int().min(1).max(3), passed: z.boolean(), reason: z.string().optional() }).optional(),
   mishap: mishap.optional(),
-  prepared: count.default(0), soldOut: count.default(0), wasted: count.default(0), special: dishId.optional(), market: z.enum(["supplier", "palengke"]).default("supplier"),
+  prepared: count.default(0), soldOut: count.default(0), wasted: count.default(0), special: dishId.optional(), market: z.enum(["supplier", "palengke"]).default("supplier"), chefsOff: z.array(z.object({ id: count, off: z.enum(["rest", "train"]) })).default([]),
   service: z.object({
     handled: count, missed: count, tips: z.number(), comps: z.number(), repairs: z.number(), walkouts: count, refunds: z.number(),
     stars: z.number(), fame: z.number(), cleanliness: z.number(),

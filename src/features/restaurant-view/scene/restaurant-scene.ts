@@ -1,15 +1,15 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { CSS2DObject, CSS2DRenderer } from "three/examples/jsm/renderers/CSS2DRenderer.js";
-import type { DecorId, GameState, StageLevel } from "@/features/restaurant";
+import type { DecorId, GameState, RequestKind, StageLevel } from "@/features/restaurant";
 import { peso } from "@/lib/format";
 import type { Rng } from "@/lib/rng";
 import { layoutFor, seatsFor, type Layout } from "../domain/layout";
 import { createRoom, createSign, createStall, type RoomStyle } from "../models/building";
 import { createDecor } from "../models/decor";
 import { createTable } from "../models/furniture";
-import { createPass, createStation, createTuroTuro } from "../models/kitchen";
-import { mat, sphere } from "../models/kit";
+import { createHood, createKitchenProp, createKitchenWall, createPass, createStation, createTuroTuro } from "../models/kitchen";
+import { box, mat, sphere } from "../models/kit";
 import { createPerson, createTray } from "../models/people";
 import { CustomerFlow, type CrowdPlan, type Payment } from "./customers";
 
@@ -58,6 +58,11 @@ export class RestaurantScene {
   private cleaners: THREE.Group[] = [];
   private steam: Array<{ mesh: THREE.Mesh; origin: THREE.Vector3; phase: number }> = [];
   private dirt: THREE.Mesh[] = [];
+  private readonly requests = new Map<number, CSS2DObject>();
+  private kitchenDoor?: THREE.Object3D;
+  /** Which stoves have a cook today (chefs on a day off leave theirs empty). */
+  private cooksIn: boolean[] = [];
+  private offToday: ReadonlyArray<number> = [];
   private fish?: THREE.Object3D;
   private cleanliness = 1;
   private busy = 0.3;
@@ -123,7 +128,9 @@ export class RestaurantScene {
   })();
 
   /** Brings the 3D restaurant in line with the game state. Rebuilds only what changed. */
-  sync(s: GameState): void {
+  /** `offToday`: chefs not in the kitchen right now (defaults to whoever is booked off). */
+  sync(s: GameState, offToday: ReadonlyArray<number> = s.chefs.filter((c) => c.off).map((c) => c.id)): void {
+    this.offToday = offToday;
     const roomKey = `${s.stage}|${s.brand}|${s.decor.includes("signboard")}`;
     const sameRoom = roomKey === this.keys.room;
     if (!sameRoom) {
@@ -138,7 +145,7 @@ export class RestaurantScene {
     if (tablesKey !== this.keys.tables) { this.keys.tables = tablesKey; this.buildFurniture(layout, s.tables, s.stoves, sameRoom); }
     const decorKey = s.decor.join(",");
     if (decorKey !== this.keys.decor) { this.keys.decor = decorKey; this.buildDecor(layout, s.decor); }
-    const staffKey = `${s.stoves}|${s.servers}|${s.cleaners}|${s.headChef}`;
+    const staffKey = `${s.stoves}|${s.servers}|${s.cleaners}|${s.headChef}|${this.offToday.join(",")}`;
     if (staffKey !== this.keys.staff) { this.keys.staff = staffKey; this.buildStaff(s); }
     this.cleanliness = s.cleanliness;
   }
@@ -157,6 +164,45 @@ export class RestaurantScene {
     this.bubbleAnchor.clear();
     // CSS2DRenderer positions its element with an inline transform, so animated content needs a wrapper.
     if (el) this.bubbleAnchor.add(new CSS2DObject(wrap(el)));
+  }
+
+  /**
+   * Pins a tappable request where it's happening: complaints and tips over a diner, spills on the floor,
+   * order-ups at the kitchen window, fires on a stove, VIPs at the door.
+   */
+  addRequest(id: number, kind: RequestKind, el: HTMLElement): void {
+    const l = this.layout;
+    if (!l) return;
+    const at = this.requestSpot(kind, id, l);
+    const obj = new CSS2DObject(wrap(el));
+    obj.position.copy(at);
+    this.scene.add(obj);
+    this.requests.set(id, obj);
+  }
+
+  removeRequest(id: number): void {
+    const obj = this.requests.get(id);
+    if (!obj) return;
+    obj.removeFromParent();
+    obj.element.remove();
+    this.requests.delete(id);
+  }
+
+  clearRequests(): void { for (const id of [...this.requests.keys()]) this.removeRequest(id); }
+
+  private requestSpot(kind: RequestKind, id: number, l: Layout): THREE.Vector3 {
+    const busy = this.flow.busySeats;
+    const seat = this.seats[busy.length ? busy[Math.floor(hash(id, 9) * busy.length)] ?? 0 : Math.floor(hash(id, 3) * this.seats.length)];
+    switch (kind) {
+      case "complaint": case "tip": return new THREE.Vector3(seat?.x ?? 0, 2.1, seat?.z ?? 0);
+      case "spill": return new THREE.Vector3((hash(id, 5) - 0.5) * (l.width - 2), 1.2, (l.kitchenWall?.z ?? -1) + 1.5 + hash(id, 6) * (l.depth / 2 - 1));
+      case "order-up": return new THREE.Vector3(l.pass.x, 2.2, l.pass.z);
+      case "fire": {
+        const stove = l.stoveSlots[Math.floor(hash(id, 7) * Math.max(1, this.built.stoves))] ?? l.stoveSlots[0];
+        return new THREE.Vector3(stove?.x ?? 0, 2.3, stove?.z ?? 0);
+      }
+      case "vip": return new THREE.Vector3(l.door.x, 2.3, l.door.z + 0.3);
+    }
   }
 
   /** Hides the restaurant while the map is shown; customers keep moving but nothing is drawn. */
@@ -178,6 +224,8 @@ export class RestaurantScene {
     this.animateStaff(this.clock);
     this.animateSteam(timeMs / 1000);
     this.dirt.forEach((d, i) => { d.visible = i < Math.round(Math.max(0, 0.85 - this.cleanliness) * DIRT_SPOTS * 1.3); });
+    // The kitchen door swings as servers go in and out.
+    if (this.kitchenDoor) this.kitchenDoor.rotation.y = -0.15 - Math.abs(Math.sin(this.clock * (0.6 + this.busy))) * 0.9;
     if (this.fish) this.fish.position.x = Math.sin(timeMs / 1500) * 0.25;
     if (this.rain.visible) this.rain.position.y = -((timeMs / 1000) * 14 % 12);
     this.updateLight(dayProgress);
@@ -197,7 +245,24 @@ export class RestaurantScene {
     this.roomGroup.clear();
     this.road.position.z = layout.depth / 2 + 1.4;
     this.roomGroup.add(stage === 0 ? createStall(layout.width, layout.depth) : createRoom(layout.width, layout.depth, ROOM_STYLES[stage]));
-    if (stage >= 1) {
+    this.kitchenDoor = undefined;
+    if (layout.kitchenWall) {
+      const w = layout.kitchenWall, back = -layout.depth / 2;
+      const wall = createKitchenWall(layout.width, w, stage === 0 ? "#5aa9d6" : ROOM_STYLES[stage].trim);
+      wall.position.z = w.z;
+      this.roomGroup.add(wall);
+      this.kitchenDoor = wall.userData.door as THREE.Object3D | undefined;
+      // Grey kitchen tiles, so back-of-house reads as a different room.
+      const floor = new THREE.Mesh(box(layout.width - 0.2, 0.02, w.z - back - 0.1), mat("#cfd6d6", { rough: 0.6 }));
+      floor.position.set(0, 0.035, (back + w.z) / 2);
+      floor.receiveShadow = true;
+      this.roomGroup.add(floor);
+      for (const p of layout.kitchenProps) {
+        const g = createKitchenProp(p.kind);
+        g.position.set(p.x, 0, p.z);
+        this.roomGroup.add(g);
+      }
+    } else if (stage >= 1) {
       const pass = createPass(Math.min(2.4, layout.width * 0.35));
       pass.position.set(layout.pass.x, 0, layout.pass.z);
       this.roomGroup.add(pass);
@@ -245,6 +310,11 @@ export class RestaurantScene {
       st.position.set(slot.x, 0, slot.z);
       fresh("stoves", i, st);
       this.furniture.add(st);
+      if (layout.kitchenWall) {
+        const hood = createHood();
+        hood.position.set(slot.x, 0, slot.z);
+        this.furniture.add(hood);
+      }
       for (let k = 0; k < 3; k++) {
         const mesh = new THREE.Mesh(sphere(0.07, 6), mat("#ffffff", { opacity: 0.55 }));
         this.furniture.add(mesh);
@@ -272,7 +342,13 @@ export class RestaurantScene {
     this.staff.clear();
     const layout = this.layout;
     if (!layout) return;
-    this.cooks = Array.from({ length: s.stoves }, (_, i) => this.addStaff(createPerson(i === 0 ? "owner" : "cook", 40 + i)));
+    // Stove 0 is the owner's; each other stove belongs to a chef, who may have the day off.
+    this.cooksIn = Array.from({ length: s.stoves }, (_, i) => i === 0 || !this.offToday.includes(s.chefs[i - 1]?.id ?? -1));
+    this.cooks = Array.from({ length: s.stoves }, (_, i) => {
+      const p = this.addStaff(createPerson(i === 0 ? "owner" : "cook", 40 + i));
+      p.visible = this.cooksIn[i] ?? true;
+      return p;
+    });
     if (s.headChef) {
       const chef = this.addStaff(createPerson("chef", 70));
       chef.position.set(layout.pass.x - 1.2, 0, layout.pass.z - 0.4);

@@ -5,12 +5,13 @@ async function openStall(page: Page, name = "Lutong Bahay") {
   await page.getByLabel("Name your restaurant").fill(name);
   await page.getByRole("button", { name: "Open the stall" }).click();
   await page.getByRole("button", { name: "Open for business" }).click();
+  await page.getByRole("button", { name: "Open at 10 AM" }).click();
 }
 
 test("a new player sees their stall, the first goal and can buy a table", async ({ page }) => {
   await openStall(page);
   await expect(page.locator("#hud-brand")).toHaveText("Lutong Bahay");
-  await expect(page.locator("#hud-goal")).toContainText("Serve 30 customers");
+  await expect(page.locator("#hud-goal")).toContainText("Serve 60 customers");
 
   await page.getByRole("button", { name: "Shop" }).click();
   await page.getByRole("button", { name: "₱2,500" }).click();
@@ -29,3 +30,21 @@ test("a business day ends with a summary and a tip", async ({ page }) => {
   await page.getByRole("button", { name: "Open tomorrow" }).click();
   await expect(page.locator("#hud-brand")).toBeVisible();
 });
+
+test("the morning prep lets you pick a special, a market and how much to cook", async ({ page }) => {
+  await page.goto("/");
+  await page.getByLabel("Name your restaurant").fill("Prep Test");
+  await page.getByRole("button", { name: "Open the stall" }).click();
+  await page.getByRole("button", { name: "Open for business" }).click();
+  await expect(page.getByRole("heading", { name: "Good morning! Day 1" })).toBeVisible();
+  await page.getByRole("button", { name: "Tapsilog" }).click();
+  await expect(page.getByRole("button", { name: "Tapsilog" })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: /^Supplier/ }).click();
+  const plates = page.locator(".stepper output b");
+  const before = Number(await plates.textContent());
+  await page.getByRole("button", { name: "10 more plates" }).click();
+  await expect(plates).toHaveText(String(before + 10));
+  await page.getByRole("button", { name: "Open at 10 AM" }).click();
+  await expect(page.locator("#hud-time")).toBeVisible();
+});
+

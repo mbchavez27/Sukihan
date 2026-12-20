@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { between, pickOne, type Rng } from "@/lib/rng";
+import { rushTime } from "@/features/restaurant";
 import type { Layout, Seat } from "../domain/layout";
 import { createPerson, sit } from "../models/people";
 
@@ -88,10 +89,11 @@ export class CustomerFlow {
   startDay(plan: CrowdPlan): void {
     this.plan = plan;
     this.clock = 0;
-    const window = plan.dayLength * 0.62;
+    // People come in two waves, lunch and dinner, like a real restaurant. Nobody new after ~8:30 PM.
+    const when = () => Math.min(rushTime(this.rng), 0.82) * plan.dayLength;
     this.arrivals = [
-      ...Array.from({ length: plan.served }, () => ({ at: between(this.rng, 0, window), lost: false, happy: this.rng() < plan.happyChance })),
-      ...Array.from({ length: plan.lost }, () => ({ at: between(this.rng, plan.dayLength * 0.25, window), lost: true, happy: false })),
+      ...Array.from({ length: plan.served }, () => ({ at: when(), lost: false, happy: this.rng() < plan.happyChance })),
+      ...Array.from({ length: plan.lost }, () => ({ at: when(), lost: true, happy: false })),
       ...(plan.inspector ? [{ at: plan.dayLength * 0.12, lost: false, happy: plan.inspector.pleased, inspector: true }] : []),
     ].sort((a, b) => a.at - b.at);
   }

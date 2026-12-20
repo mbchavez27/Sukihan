@@ -32,6 +32,17 @@ Losing clears the save and shows what you built. The test bot plays the whole ga
 
 A guided "Tap!" pointer for goals you finish by buying something, confetti for big moments, and synthesized sounds with a mute button: coins, purchases, goals, the inspector's drumroll and a fanfare.
 
+
+## A day as manager
+
+A day runs **10 AM to 10 PM**, about three minutes at normal speed (2-3× with Fast). You never cook; you run the place.
+
+1. **Morning prep:** pick today's special (repeating it bores regulars). Buy ingredients at the **palengke** (fresh, 20% cheaper, limited stock) or the **supplier** (always enough, pricier). Then decide how many plates to cook. Too few and you sell out; too many and the food is wasted. The forecast warns you about typhoons.
+2. **Service:** customers come in a lunch rush and a dinner rush. Bubbles pop up over the restaurant (complaints, spills, plates waiting at the window, kitchen fires, VIPs, happy guests with tips). Tap them before the ring runs out.
+3. **Kitchen:** each stove after your own comes with a named chef. Busy days tire them out, and exhausted chefs cook slowly and badly. Give them a day off, or send them to cooking class for a permanent skill boost.
+
+Rules live in `features/restaurant/domain/` (`prep`, `requests`, `chefs`). End-to-end tests build with `VITE_DAY_SECONDS=20` so a whole day fits in a test.
+
 ## Quick start
 
 ```bash

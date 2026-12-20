@@ -81,3 +81,17 @@ describe("palengke", () => {
     expect(s.marketStock).toBeGreaterThan(0);
   });
 });
+
+describe("a day off booked during service", () => {
+  it("starts tomorrow, not today", () => {
+    const s = withChefs();
+    s.chefs = s.chefs.map((c) => ({ ...c, energy: 0.5 }));
+    const today = planDay(s, seededRng(9));
+    restChef(s, 0);
+    closeDay(s, today);
+    expect(s.chefs[0]?.off).toBe("rest");
+    expect(s.chefs[0]?.energy).toBe(0.5);
+    closeDay(s, planDay(s, seededRng(10)));
+    expect(s.chefs[0]).toMatchObject({ off: undefined, energy: 1 });
+  });
+});

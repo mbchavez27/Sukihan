@@ -1,7 +1,12 @@
-/** Real seconds one business day lasts at normal speed. */
-export const DAY_SECONDS = 20;
+import { z } from "zod";
+
+/**
+ * Real seconds one business day (10 AM to 10 PM) lasts at normal speed: about three minutes.
+ * End-to-end tests build with a short VITE_DAY_SECONDS so a whole day fits in a test.
+ */
+export const DAY_SECONDS = z.coerce.number().int().min(10).max(1800).catch(180).parse(import.meta.env.VITE_DAY_SECONDS ?? 180);
 /** Most diners drawn on screen in one day; busier days scale the bill per diner instead. */
-export const MAX_VISIBLE_DINERS = 50;
+export const MAX_VISIBLE_DINERS = 90;
 export const MAX_VISIBLE_WALKOUTS = 15;
 /** Minimum gap between full HUD refreshes. */
 export const HUD_REFRESH_MS = 400;

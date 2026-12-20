@@ -49,6 +49,8 @@ export interface DayResult {
   readonly wasted: number;
   readonly special?: DishId;
   readonly market: Market;
+  /** Chefs who had this day off, and why. */
+  readonly chefsOff: ReadonlyArray<{ readonly id: number; readonly off: "rest" | "train" }>;
   /** What the manager did during service; added when the day closes. */
   readonly service?: ServiceReport;
 }

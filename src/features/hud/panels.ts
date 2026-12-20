@@ -1,3 +1,4 @@
+import { serviceLines } from "./manager";
 import { CITIES, getCity, marketSize, type CityId } from "@/features/game-data";
 import {
   ALL_CITIES, GOALS, MAX_SPOONS, MAX_TRAINING, REGION_UNLOCKS, SHOP_TABS, SPOON_GUIDE, branchRoyalty, currentGoal, franchiseCost, franchiseStatus,
@@ -9,7 +10,7 @@ import { esc, icon, meter, stars } from "./components/html";
 
 export const TAB_LABELS: Readonly<Record<ShopTab, string>> = { tables: "Tables", kitchen: "Kitchen", staff: "Staff", menu: "Menu", decor: "Decor" };
 
-const sheet = (title: string, body: string, subtitle = "") => `
+export const sheet = (title: string, body: string, subtitle = "") => `
   <section class="panel" aria-label="${esc(title)}">
     <header class="panel-head"><div><h2>${esc(title)}</h2>${subtitle ? `<p>${subtitle}</p>` : ""}</div>
       <button class="icon-btn" data-action="close-panel" aria-label="Close">${icon("close")}</button></header>
@@ -128,6 +129,7 @@ export function summaryCard(r: DayResult, problem: Problem | undefined): string 
       <div class="ledger"><span>Sales</span><b class="money">${signedPeso(r.revenue)}</b></div>
       ${r.royalties ? `<div class="ledger"><span>Franchise branches</span><b class="money">${signedPeso(r.royalties)}</b></div>` : ""}
       <div class="ledger"><span>Food, staff & rent</span><b class="bad">${signedPeso(-costs)}</b></div>
+      ${serviceLines(r)}
       ${r.mishap?.kind === "health-fine" ? `<div class="ledger"><span>Health fine</span><b class="bad">${signedPeso(-r.mishap.fine)}</b></div>` : ""}
       <div class="ledger total"><span>Profit</span><b class="${r.profit < 0 ? "bad" : "money"}">${signedPeso(r.profit)}</b></div>
       <div class="deltas"><span>${stars(r.ratingAfter)} ${r.ratingAfter.toFixed(1)} <em class="${starsDelta >= 0 ? "money" : "bad"}">${starsDelta >= 0 ? "▲" : "▼"}${Math.abs(starsDelta).toFixed(1)}</em></span>

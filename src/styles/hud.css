@@ -71,9 +71,9 @@ h2, h3, .hand, #hud-cash, .brand-card b, .tool span { font-family: Kalam, "Comic
 .fame-card svg { width: 22px; height: 22px; color: var(--coral-dark); }
 .fame-card b { font: 700 22px Kalam, cursive; } .fame-card small { font-size: 11px; font-weight: 800; color: var(--ink-2); }
 
-.chika { position: absolute; left: 50%; top: calc(env(safe-area-inset-top) + 86px); transform: translateX(-50%) rotate(-0.6deg); max-width: min(480px, 88vw); background: #fff3a8; border: 2.5px solid var(--ink); border-radius: 4px 6px 5px 4px; padding: 6px 12px; box-shadow: var(--sheet-shadow); font-size: 13px; font-weight: 700; pointer-events: none; }
+.chika { position: absolute; left: 50%; top: calc(env(safe-area-inset-top) + 86px); transform: translateX(-50%) rotate(-0.6deg); max-width: min(480px, 88vw); background: #fff3a8; border: 2.5px solid var(--ink); border-radius: 4px 6px 5px 4px; padding: 6px 12px; box-shadow: var(--sheet-shadow); font: 700 13px Nunito, sans-serif; color: var(--ink); text-align: left; pointer-events: auto; cursor: pointer; }
 .chika:empty { display: none; }
-.chika p { margin: 0; } .chika p.bad { color: var(--bad); } .chika p.good { color: #2f7a39; }
+.chika span.bad { color: var(--bad); } .chika span.good { color: #2f7a39; }
 .chika.pop { animation: pop .35s ease; }
 .sheet-open .chika { display: none; }
 @keyframes pop { from { transform: translateX(-50%) translateY(-8px) rotate(-3deg); opacity: .3; } }
@@ -272,3 +272,53 @@ h2, h3, .hand, #hud-cash, .brand-card b, .tool span { font-family: Kalam, "Comic
   :root { --bar-h: 170px; }
   .hud-panel { left: 6px; right: 6px; width: auto; bottom: calc(var(--bar-h) + 14px); max-height: 56%; }
 }
+
+/* Live requests during service */
+.req-bubble { --left: 1; position: relative; display: flex; flex-direction: column; align-items: center; gap: 0; max-width: 128px; padding: 5px 9px 6px 32px; background: #fff; border: 2.5px solid var(--ink); border-radius: 14px; box-shadow: var(--sheet-shadow); font: inherit; color: var(--ink); text-align: left; cursor: pointer; pointer-events: auto; animation: req-in .25s ease-out, bob 1.2s .25s ease-in-out infinite; }
+.req-bubble b { font: 700 15px Kalam, cursive; line-height: 1; color: var(--bad); align-self: flex-start; }
+.req-bubble span { font-size: 10.5px; font-weight: 800; line-height: 1.15; align-self: flex-start; }
+.req-bubble.good { background: #eaf7df; } .req-bubble.good b { color: #2f7a39; }
+.req-bubble.fire { background: #ffe1d6; animation: req-in .25s ease-out, shake .4s .25s ease-in-out infinite; }
+.req-ring { position: absolute; left: 6px; top: 50%; width: 22px; height: 22px; margin-top: -11px; border-radius: 50%; background: conic-gradient(var(--coral) calc(var(--left) * 360deg), #eee 0); border: 2px solid var(--ink); }
+.req-bubble.good .req-ring { background: conic-gradient(var(--good) calc(var(--left) * 360deg), #eee 0); }
+.req-bubble:active { transform: scale(.94); }
+@keyframes req-in { from { transform: scale(.3); opacity: 0; } }
+@keyframes shake { 25% { transform: translateX(-2px) rotate(-2deg); } 75% { transform: translateX(2px) rotate(2deg); } }
+
+/* Clock time */
+.hb-time { position: relative; }
+.clock-time { font: 700 14px Kalam, cursive; white-space: nowrap; min-width: 62px; text-align: center; }
+
+/* Morning prep */
+.prep h3 { font: 700 15px Kalam, cursive; margin: 12px 0 5px; }
+.prep .forecast { margin: 4px 0; } .prep .forecast.bad { color: var(--bad); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font: 800 12px Nunito, sans-serif; padding: 5px 10px; border: 2px solid var(--ink); border-radius: 999px; background: #fff; color: var(--ink); cursor: pointer; }
+.chip.on { background: var(--coral); color: #fff; }
+.chip small { font-weight: 700; opacity: .8; }
+.markets { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.market { display: flex; flex-direction: column; gap: 2px; text-align: left; padding: 8px 10px; border: 2.5px solid var(--ink); border-radius: 12px; background: #fff; color: var(--ink); font: inherit; cursor: pointer; }
+.market b { font: 700 16px Kalam, cursive; } .market small { font-size: 11px; font-weight: 700; line-height: 1.2; }
+.market.on { background: #fff3a8; box-shadow: 3px 3px 0 var(--ink); }
+.stepper { display: flex; align-items: center; justify-content: center; gap: 12px; }
+.stepper output { display: flex; flex-direction: column; align-items: center; min-width: 80px; }
+.stepper output b { font: 700 28px Kalam, cursive; line-height: 1; } .stepper output small { font-weight: 800; font-size: 12px; }
+.btn.link, button.link { background: none; border: 0; padding: 0; font: inherit; font-weight: 800; color: var(--sky); text-decoration: underline; cursor: pointer; }
+.hint.bad { color: var(--bad); }
+
+/* Chefs */
+.chef-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.chef { display: grid; grid-template-columns: 34px 1fr auto; gap: 8px; align-items: center; padding: 6px 8px; border: 2px solid var(--ink); border-radius: 12px; background: #fff; }
+.chef.off { opacity: .7; background: var(--paper-2); } .chef.tired { background: #ffe9e2; }
+.chef-face { width: 34px; height: 34px; border-radius: 50%; border: 2px solid var(--ink); display: grid; place-items: center; background: #fbf3e2; }
+.chef-face svg { width: 22px; height: 22px; }
+.chef-info { display: flex; flex-direction: column; gap: 1px; min-width: 0; } .chef-info b { font-size: 13px; }
+.chef-info small { font-size: 11px; font-weight: 700; }
+.chef-skill { color: #e8a91a; font-size: 12px; letter-spacing: 1px; } .chef-skill .dim { color: #ddd; }
+.chef-actions { display: flex; flex-direction: column; gap: 4px; }
+.btn.small { padding: 3px 9px; font-size: 11px; min-height: 30px; box-shadow: 0 2px 0 var(--ink); }
+.small-action.alert { animation: shake .5s ease-in-out infinite; color: var(--bad); }
+.problem-bubble.mini { padding: 4px 10px; animation: none; opacity: .92; transform: translateY(-40px) scale(.85); }
+.problem-bubble.mini span, .problem-bubble.mini em { display: none; }
+.problem-bubble.mini b { font-size: 14px; }
+@media (max-width: 600px) { .req-bubble span { display: none; } .req-bubble { padding: 4px 8px 4px 30px; } .req-bubble b { font-size: 14px; } }

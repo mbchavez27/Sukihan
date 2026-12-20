@@ -7,6 +7,7 @@ const lateGame = readFileSync(new URL("./fixtures/late-game.json", import.meta.u
 test.beforeEach(async ({ page }) => {
   await page.addInitScript((save) => localStorage.setItem("kainan-tycoon-v3", save), lateGame);
   await page.goto("/");
+  await page.getByRole("button", { name: "Open at 10 AM" }).click();
   await page.getByRole("button", { name: "Pause" }).click();
 });
 
