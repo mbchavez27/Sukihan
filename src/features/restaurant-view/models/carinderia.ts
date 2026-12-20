@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { PropKind } from "../domain/layout";
-import { PALETTE, box, cyl, mat, part, sphere } from "./kit";
+import { PALETTE, box, cyl, keepLive, mat, part, sphere } from "./kit";
 
 /**
  * Props that make it feel like a real Pinoy carinderia: the ulam chalkboard, the big kaldero of rice, a stand fan,
@@ -97,7 +97,7 @@ export function createProp(kind: PropKind, menu: ReadonlyArray<{ name: string; p
       part(head, sphere(0.06, 6), mat(PALETTE.darkSteel), 0, 0, -0.04);
       g.add(head);
       g.userData.blades = blades;
-      g.userData.head = head;
+      g.userData.head = keepLive(head);
       break;
     }
     case "water": {
@@ -314,7 +314,7 @@ export function createLamp(): THREE.Group {
   part(g, cyl(0.05, 0.07, 3.2, 6), mat(PALETTE.darkSteel), 0, 1.6, 0);
   part(g, box(0.7, 0.05, 0.05), mat(PALETTE.darkSteel), -0.3, 3.15, 0);
   const bulb = part(g, box(0.3, 0.08, 0.16), mat("#fff6d0", { emissive: "#000000" }), -0.6, 3.1, 0);
-  g.userData.bulb = bulb;
+  g.userData.bulb = keepLive(bulb);
   return g;
 }
 

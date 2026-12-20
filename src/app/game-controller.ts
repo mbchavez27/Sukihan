@@ -267,7 +267,7 @@ export class GameController {
     s.cash += amount;
     this.paidToday += amount;
     if (!inspector) this.sound.play("coin");
-    this.hud.updateCash(s.cash, this.paidToday);
+    this.hud.updateCash(s.cash, this.paidToday, amount);
   }
 
   private run(command: (s: GameState) => CommandResult | void): void {

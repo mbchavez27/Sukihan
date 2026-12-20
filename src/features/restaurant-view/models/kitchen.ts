@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { PALETTE, box, cyl, mat, part, sphere } from "./kit";
+import { PALETTE, box, cyl, keepLive, mat, part, sphere } from "./kit";
 
 /** A stove with a pot and a pan. `userData.steam` marks where steam rises. */
 export function createStation(seed: number): THREE.Group {
@@ -96,7 +96,7 @@ export function createKitchenWall(width: number, wall: { windowFrom: number; win
   door.position.set(doorFrom, 0, 0);
   door.rotation.y = -0.6;
   g.add(door);
-  g.userData.door = door;
+  g.userData.door = keepLive(door);
   return g;
 }
 

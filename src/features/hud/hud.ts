@@ -5,7 +5,7 @@ import {
   type CommandResult, type GameState, type ItemKey, type NewsItem, type Prep, type Problem, type ShopTab, type Speed,
 } from "@/features/restaurant";
 import { clockTime, kitchenPanel, prepCard, updatePrep } from "./manager";
-import { peso, signedPeso } from "@/lib/format";
+import { peso, pesoExact, signedPeso } from "@/lib/format";
 import { Dialog } from "./components/dialog";
 import { confetti } from "./components/confetti";
 import { esc, icon, stars } from "./components/html";
@@ -160,11 +160,26 @@ export class Hud {
   }
 
   /** Fast path for money arriving during the day. */
-  updateCash(cash: number, todayEarned: number): void {
-    this.el.cash.textContent = peso(cash);
+  updateCash(cash: number, todayEarned: number, gained = 0): void {
+    this.el.cash.textContent = pesoExact(cash);
+    if (gained > 0) this.popCash(gained);
     const danger = this.host.state() ? daysLeft(this.host.state() as GameState) : undefined;
     this.el.today.textContent = danger?.reason === "bankrupt" ? `In debt · ${danger.days} day${danger.days === 1 ? "" : "s"} to fix it` : `${signedPeso(todayEarned)} today`;
     this.el.cash.closest(".hb-money")?.classList.toggle("danger", danger?.reason === "bankrupt");
+  }
+
+  /** A "+₱150" that floats up from the cash card, so every payment is felt. */
+  private popCash(amount: number): void {
+    const card = this.el.cash.closest(".hb-money");
+    if (!card) return;
+    const pop = document.createElement("span");
+    pop.className = "cash-pop";
+    pop.textContent = `+${pesoExact(amount)}`;
+    card.append(pop);
+    setTimeout(() => pop.remove(), 1100);
+    card.classList.remove("bump");
+    void (card as HTMLElement).offsetWidth;
+    card.classList.add("bump");
   }
 
   private followFix(p: Problem): void {

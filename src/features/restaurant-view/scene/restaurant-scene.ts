@@ -13,7 +13,7 @@ import { Walker } from "./walker";
 import { getDish } from "@/features/game-data";
 import { createTable } from "../models/furniture";
 import { createHood, createKitchenProp, createKitchenWall, createPass, createStation, createTuroTuro } from "../models/kitchen";
-import { box, mat, sphere } from "../models/kit";
+import { bake, box, mat, sphere } from "../models/kit";
 import { createPerson, createTray, type HostRole } from "../models/people";
 import { CustomerFlow, type CrowdPlan, type HostEvent, type KitchenEvent, type Payment, type StaffJob } from "./customers";
 import type { HostStats } from "../domain/host-stand";
@@ -35,6 +35,12 @@ function receptionSpot(l: Layout, stage: StageLevel): { x: number; z: number } {
 /** The kitchen side of the serving window, where cooks put plates down. */
 function kitchenSide(l: Layout): THREE.Vector3 {
   return l.kitchenWall ? new THREE.Vector3(l.pass.x, 0, l.kitchenWall.z - 0.45) : new THREE.Vector3(l.pass.x, 0, l.pass.z - 0.35);
+}
+
+/** Frees the merged meshes `bake` made, before a group is cleared and rebuilt. */
+function clearGroup(g: THREE.Object3D): void {
+  g.traverse((o) => { if (o instanceof THREE.Mesh && o.userData.baked) o.geometry.dispose(); });
+  g.clear();
 }
 
 const hash = (a: number, b: number) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v); };
@@ -101,7 +107,8 @@ export class RestaurantScene {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    // Plain PCF at 1024 is plenty under the pixel look, and much cheaper on phones than soft shadows at 2048.
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.12;
     this.renderer.domElement.className = "world-canvas";
@@ -112,7 +119,7 @@ export class RestaurantScene {
     this.scene.background = new THREE.Color("#e9e2cf");
     this.scene.fog = new THREE.Fog("#e9e2cf", 40, 90);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.shadow.mapSize.set(1024, 1024);
     this.sun.shadow.bias = -0.0005;
     const ground = new THREE.Mesh(new THREE.CircleGeometry(60, 48), mat("#a9c97f"));
     ground.rotation.x = -Math.PI / 2;
@@ -133,6 +140,13 @@ export class RestaurantScene {
     this.controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_ROTATE };
     this.controls.addEventListener("start", () => { this.flight = undefined; });
 
+    if (new URLSearchParams(location.search).has("perf")) {
+      const el = document.createElement("div");
+      el.id = "perf";
+      el.style.cssText = "position:fixed;left:8px;bottom:8px;z-index:99;background:#000c;color:#9f9;font:12px monospace;padding:3px 6px;border-radius:4px;pointer-events:none";
+      document.body.append(el);
+      this.perf = { el, frames: 0, since: performance.now() };
+    }
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(container);
     this.resize();
@@ -237,6 +251,22 @@ export class RestaurantScene {
   /** Staff work at a human pace, so on Fast they fall behind. */
   setSpeed(speed: number): void { this.flow.setSpeed(speed); }
 
+  /** Frame rate and draw calls, shown when the page is opened with ?perf. */
+  private perf?: { el: HTMLElement; frames: number; since: number };
+
+  private tickPerf(timeMs: number): void {
+    const p = this.perf;
+    if (!p) return;
+    p.frames++;
+    if (timeMs - p.since < 500) return;
+    const info = this.renderer.info.render;
+    p.el.textContent = `${Math.round((p.frames * 1000) / (timeMs - p.since))} fps · ${info.calls} draws · ${(info.triangles / 1000).toFixed(0)}k tris`;
+    p.el.dataset.fps = String(Math.round((p.frames * 1000) / (timeMs - p.since)));
+    p.el.dataset.calls = String(info.calls);
+    p.frames = 0;
+    p.since = timeMs;
+  }
+
   /** Chunky pixel-art look on or off. */
   setPixelArt(on: boolean): void {
     if (on === this.pixelArt) return;
@@ -280,6 +310,7 @@ export class RestaurantScene {
     this.controls.update();
     this.renderer.render(this.scene, this.camera);
     this.labels.render(this.scene, this.camera);
+    this.tickPerf(timeMs);
   }
 
   // ---------- building ----------
@@ -287,7 +318,7 @@ export class RestaurantScene {
   private buildRoom(stage: StageLevel, brand: string, hasSign: boolean, menu: ReadonlyArray<{ name: string; price: number }>): void {
     const layout = layoutFor(stage);
     this.layout = layout;
-    this.roomGroup.clear();
+    clearGroup(this.roomGroup);
     this.road.position.z = layout.depth / 2 + ROAD_OFFSET;
     this.roomGroup.add(stage === 0 ? createStall(layout.width, layout.depth) : createRoom(layout.width, layout.depth, ROOM_STYLES[stage]));
     this.kitchenDoor = undefined;
@@ -344,10 +375,12 @@ export class RestaurantScene {
       return d;
     });
     this.bubbleAnchor.position.set(0, 3.6, 0);
+    // The whole room (walls, floor, counters, props) becomes a handful of draw calls.
+    bake(this.roomGroup);
   }
 
   private buildFurniture(layout: Layout, tables: number, stoves: number, sameRoom: boolean): void {
-    this.furniture.clear();
+    clearGroup(this.furniture);
     const seats = seatsFor(layout, tables);
     this.seats = seats;
     // Pieces bought just now pop in; the rest are rebuilt in place.
@@ -386,12 +419,13 @@ export class RestaurantScene {
         this.steam.push({ mesh, origin: new THREE.Vector3(slot.x - 0.2, 1.2, slot.z), phase: k / 3 + i * 0.17 });
       }
     });
+    for (const child of this.furniture.children) if (child instanceof THREE.Group) bake(child);
     this.built = { tables, stoves };
     this.flow.setSeats(layout, seats, plates);
   }
 
   private buildDecor(layout: Layout, owned: ReadonlyArray<DecorId>): void {
-    this.decorGroup.clear();
+    clearGroup(this.decorGroup);
     this.fish = undefined;
     for (const id of owned) {
       if (id === "signboard") continue;
@@ -400,11 +434,12 @@ export class RestaurantScene {
       g.position.set(at.x, 0, at.z);
       this.decorGroup.add(g);
       if (id === "aquarium") this.fish = g.userData.fish as THREE.Object3D | undefined;
+      bake(g);
     }
   }
 
   private buildStaff(s: GameState): void {
-    this.staff.clear();
+    clearGroup(this.staff);
     this.idleFor.clear();
     const layout = this.layout;
     if (!layout) return;

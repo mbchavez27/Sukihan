@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 /** Shared low-poly materials and geometries. Every model in a diorama reuses these, so a busy floor stays cheap. */
 const materials = new Map<string, THREE.MeshStandardMaterial>();
@@ -38,3 +39,52 @@ export const PALETTE = {
   white: "#fbfbf7", plasticRed: "#d9533f", plasticWhite: "#f2f0ea", coral: "#e2704f", leaf: "#5fa24a", pot: "#c9744a",
   rice: "#fbfaf2", adobo: "#7a4a2a", pancit: "#e8b84a", greens: "#5c9b3c", sinigang: "#c99a5a", lechon: "#b5562a", tomato: "#d94a3a",
 } as const;
+
+const BAKED = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.8 });
+
+/** Leaves this object (and everything under it) out of `bake`: things that move, blink or change. */
+export function keepLive<T extends THREE.Object3D>(o: T): T {
+  o.userData.dynamic = true;
+  return o;
+}
+
+/**
+ * Merges every plain, solid, untextured mesh under `root` into one mesh that carries its colours per vertex.
+ * A table goes from ~20 draw calls to 1, a person from ~12 to 2. Textured, see-through, glowing and
+ * `keepLive` parts are left as they are.
+ */
+export function bake(root: THREE.Object3D): void {
+  root.updateMatrixWorld(true);
+  const toRoot = root.matrixWorld.clone().invert();
+  const pieces: THREE.BufferGeometry[] = [];
+  const merged: THREE.Mesh[] = [];
+  const m = new THREE.Matrix4();
+  const walk = (o: THREE.Object3D): void => {
+    if (o !== root && o.userData.dynamic) return;
+    if (o instanceof THREE.Mesh && o !== root) {
+      const material = o.material;
+      if (material instanceof THREE.MeshStandardMaterial && !material.map && !material.transparent && material.emissiveIntensity === 0 && o.geometry.attributes.normal) {
+        const g = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone());
+        for (const name of Object.keys(g.attributes)) if (name !== "position" && name !== "normal") g.deleteAttribute(name);
+        g.applyMatrix4(m.multiplyMatrices(toRoot, o.matrixWorld));
+        const n = g.attributes.position?.count ?? 0, c = material.color, colors = new Float32Array(n * 3);
+        for (let i = 0; i < n; i++) { colors[i * 3] = c.r; colors[i * 3 + 1] = c.g; colors[i * 3 + 2] = c.b; }
+        g.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+        pieces.push(g);
+        merged.push(o);
+      }
+    }
+    for (const child of [...o.children]) walk(child);
+  };
+  walk(root);
+  if (pieces.length < 2) { for (const g of pieces) g.dispose(); return; }
+  const geometry = mergeGeometries(pieces, false);
+  for (const g of pieces) g.dispose();
+  if (!geometry) return;
+  for (const o of merged) o.removeFromParent();
+  const mesh = new THREE.Mesh(geometry, BAKED);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  mesh.userData.baked = true;
+  root.add(mesh);
+}

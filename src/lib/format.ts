@@ -8,6 +8,12 @@ export function peso(amount: number): string {
   return `${amount < 0 ? "-" : ""}₱${body}`;
 }
 
+/** Every peso, with commas, for the cash counter (so a ₱150 bill visibly lands). Big fortunes still shorten. */
+export function pesoExact(amount: number): string {
+  if (Math.abs(amount) >= 1e7) return peso(amount);
+  return `${amount < 0 ? "-" : ""}₱${Math.round(Math.abs(amount)).toLocaleString("en-PH")}`;
+}
+
 export const signedPeso = (amount: number): string => `${amount >= 0 ? "+" : ""}${peso(amount)}`;
 
 export const percent = (fraction: number): string => `${Math.round(fraction * 100)}%`;

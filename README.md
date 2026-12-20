@@ -122,3 +122,9 @@ street around you has shophouses, apartments, power lines, traffic and people (`
 - **Carinderia props:** ulam chalkboard (lists your menu), rice kaldero, stand fan, condiment trays (patis, toyo, suka, calamansi), banig placemats, a parked tricycle and the "Bawal ang mangutang" sign. Buyable extras: banderitas, sorbetes cart, capiz lamps.
 - **Dialogue:** guests and chefs talk in Taglish (`features/dialogue/lines.ts`), with several lines per moment and no repeats back to back.
 - **Mobile first:** every tappable thing is at least 44px on touch screens, and e2e tests run on a Pixel 7 profile as well as desktop.
+
+## Performance
+
+Static models are baked (`bake` in `models/kit.ts`): every plain mesh under a table, a room, a person or the whole street block
+is merged into one mesh with per-vertex colours. Moving parts are marked with `keepLive` (heads, plates, doors, fan heads, fish, lamp bulbs).
+A busy fine-dining day went from ~2,600 draw calls to ~500. Shadows use plain PCF at 1024. Open the game with `?perf` to see fps and draw calls.

@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { ROAD_OFFSET, ROAD_WIDTH, type Layout } from "../domain/layout";
 import { createBackBuilding, createJeepney, createLamp, createProp, createShophouse, createTree } from "../models/carinderia";
-import { mat } from "../models/kit";
+import { bake, mat } from "../models/kit";
 import { createPerson } from "../models/people";
 
 interface Mover { readonly obj: THREE.Object3D; readonly speed: number; readonly dir: 1 | -1 }
@@ -19,8 +19,14 @@ export class Street {
   private bulbs: THREE.Mesh[] = [];
   private clock = 0;
 
+  /** Buildings, trees, poles and sidewalks: baked into one mesh, since none of it moves. */
+  private statics = new THREE.Group();
+
   build(l: Layout): void {
+    this.group.traverse((o) => { if (o instanceof THREE.Mesh && o.userData.baked) o.geometry.dispose(); });
     this.group.clear();
+    this.statics = new THREE.Group();
+    this.group.add(this.statics);
     this.movers = [];
     this.bulbs = [];
     const front = l.depth / 2, back = -l.depth / 2, roadZ = front + ROAD_OFFSET;
@@ -30,10 +36,10 @@ export class Street {
       const walk = new THREE.Mesh(new THREE.BoxGeometry(2 * SPAN + 10, 0.12, z1 - z0), mat("#d9d2c2"));
       walk.position.set(0, -0.06, (z0 + z1) / 2);
       walk.receiveShadow = true;
-      this.group.add(walk);
+      this.statics.add(walk);
       const curb = new THREE.Mesh(new THREE.BoxGeometry(2 * SPAN + 10, 0.14, 0.12), mat("#b9b2a2"));
       curb.position.set(0, -0.05, z0 === front + 0.02 ? z1 - 0.06 : z0 + 0.06);
-      this.group.add(curb);
+      this.statics.add(curb);
     }
     // Shophouses on both sides, fronts lined up with yours.
     for (const side of [-1, 1] as const) {
@@ -42,20 +48,20 @@ export class Street {
         const x = side * (l.width / 2 + 2.6 + i * 4.4 + w / 2);
         const shop = createShophouse(i * 2 + (side > 0 ? 1 : 0), w);
         shop.position.set(x, 0, front - 0.3);
-        this.group.add(shop);
+        this.statics.add(shop);
       }
     }
     // Taller buildings behind, and power lines strung between poles.
     for (let i = -4; i <= 4; i++) {
       const b = createBackBuilding(i + 4, 5.2);
       b.position.set(i * 5.6, 0, back - 4.5 - (Math.abs(i) % 2) * 0.8);
-      this.group.add(b);
+      this.statics.add(b);
     }
     const poleZ = back - 1.6, poles: THREE.Vector3[] = [];
     for (let x = -SPAN; x <= SPAN; x += 7) {
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 5.4, 6), mat("#6b5a48"));
       pole.position.set(x, 2.7, poleZ);
-      this.group.add(pole);
+      this.statics.add(pole);
       poles.push(new THREE.Vector3(x, 5.1, poleZ));
     }
     const wire: number[] = [];
@@ -76,17 +82,18 @@ export class Street {
     for (const side of [-1, 1] as const) {
       const tree = createTree(side + 3);
       tree.position.set(side * (l.width / 2 + 1.3), 0, back + 0.8);
-      this.group.add(tree);
+      this.statics.add(tree);
       for (const dx of [3.2, 12]) {
         const lamp = createLamp();
         lamp.position.set(side * (l.width / 2 + dx), 0, roadZ - ROAD_WIDTH / 2 - 0.25);
         lamp.rotation.y = Math.PI / 2;
-        this.group.add(lamp);
+        this.statics.add(lamp);
         const bulb = lamp.userData.bulb as THREE.Mesh | undefined;
         if (bulb) this.bulbs.push(bulb);
       }
     }
 
+    bake(this.statics);
     // Traffic: jeepneys and tricycles in both lanes.
     for (let i = 0; i < 5; i++) {
       const dir: 1 | -1 = i % 2 ? -1 : 1;
@@ -94,6 +101,7 @@ export class Street {
       v.position.set(-SPAN + ((i * 13) % (2 * SPAN)), 0, roadZ + (dir > 0 ? -0.75 : 0.75));
       // Jeepneys and tricycles are both modelled nose-first along +x, so they only need flipping for the other lane.
       v.rotation.y = dir > 0 ? 0 : Math.PI;
+      bake(v);
       this.group.add(v);
       this.movers.push({ obj: v, speed: 3.5 + (i % 3), dir });
     }

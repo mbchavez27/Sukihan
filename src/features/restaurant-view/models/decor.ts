@@ -1,7 +1,7 @@
 import { createBanderitas, createCapizLamp, createSorbetesCart } from "./carinderia";
 import * as THREE from "three";
 import type { DecorId } from "@/features/restaurant";
-import { PALETTE, box, cyl, mat, part, sphere } from "./kit";
+import { PALETTE, box, cyl, keepLive, mat, part, sphere } from "./kit";
 import { createPlant } from "./furniture";
 
 /** Five-point star lantern with tassels, the Christmas parol. */
@@ -48,7 +48,7 @@ function aquarium(): THREE.Group {
   const fish = new THREE.Group();
   for (let i = 0; i < 4; i++) part(fish, sphere(0.05, 6), mat(i % 2 ? "#ff9f43" : "#f2c14e"), -0.3 + i * 0.2, 0.9 + (i % 2) * 0.15, 0).scale.set(1.6, 1, 0.7);
   g.add(fish);
-  g.userData.fish = fish;
+  g.userData.fish = keepLive(fish);
   return g;
 }
 

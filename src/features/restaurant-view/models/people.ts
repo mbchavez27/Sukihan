@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { PALETTE, box, cyl, mat, part, sphere } from "./kit";
+import { PALETTE, bake, box, cyl, keepLive, mat, part, sphere } from "./kit";
 
 export type Role = "diner" | "owner" | "cook" | "chef" | "server" | "cleaner" | "inspector" | "guard" | HostRole;
 /** Whoever greets guests, by kind of place: Ate at the stall, Manang at the carinderia, a receptionist, a maître d'. */
@@ -102,6 +102,12 @@ export function createPerson(role: Role, seed: number): THREE.Group {
   }
 
   g.userData.head = head;
+  // Two draw calls per person: the head (it bobs) and everything else.
+  bake(head);
+  keepLive(head);
+  const mop = g.userData.mop as THREE.Object3D | undefined;
+  if (mop) keepLive(mop);
+  bake(g);
   return g;
 }
 

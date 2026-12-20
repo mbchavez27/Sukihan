@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { Seat, Spot, TableKind } from "../domain/layout";
 import { createBanig, createCondiments } from "./carinderia";
-import { PALETTE, box, cyl, mat, part, sphere } from "./kit";
+import { PALETTE, box, cyl, keepLive, mat, part, sphere } from "./kit";
 
 
 function chair(kind: Exclude<TableKind, "booth">, facing: number): THREE.Group {
@@ -68,6 +68,7 @@ export function createTable(kind: TableKind, t: Spot, seats: ReadonlyArray<Seat>
       g.add(mat);
     }
     plate.visible = false;
+    keepLive(plate);
     g.add(plate);
     plates.push(plate);
   });
