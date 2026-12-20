@@ -4,13 +4,14 @@ import { peso } from "@/lib/format";
 import { addNews, type GameState } from "../state/game-state";
 import { DECOR, getDecor, isDecorId, type DecorId } from "./decor";
 import { MEALS_PER_SERVER, MEALS_PER_STOVE, SEATS_PER_TABLE, SEAT_TURNS, WAGES } from "./restaurant.domain";
+import { UPGRADES, hasUpgrade, isUpgradeId, type UpgradeId } from "./upgrades.domain";
 import { LAST_STAGE, STAGES, stageOf, type StageLevel } from "./stages";
 
 export const SHOP_TABS = ["tables", "kitchen", "staff", "menu", "decor"] as const;
 export type ShopTab = (typeof SHOP_TABS)[number];
 export const isShopTab = (v: string): v is ShopTab => (SHOP_TABS as ReadonlyArray<string>).includes(v);
 
-export type ItemKey = "table" | "space" | "stove" | "gear" | "premium" | "server" | "cleaner" | "chef" | "sommelier" | `dish:${DishId}` | `decor:${DecorId}`;
+export type ItemKey = "table" | "space" | "stove" | "gear" | "premium" | "server" | "cleaner" | "chef" | "sommelier" | `dish:${DishId}` | `decor:${DecorId}` | `up:${UpgradeId}`;
 
 export type ItemStatus = "available" | "owned" | "maxed" | "locked";
 
@@ -110,13 +111,21 @@ function decorItems(s: GameState): ShopItem[] {
   }));
 }
 
+function upgradeItems(s: GameState, tab: ShopTab): ShopItem[] {
+  return UPGRADES.filter((u) => u.tab === tab).map((u) => ({
+    key: `up:${u.id}` as const, tab, name: u.name, effect: u.effect, price: u.price, dailyCost: u.dailyCost,
+    status: hasUpgrade(s, u.id) ? "owned" : s.stage < u.minStage ? "locked" : "available",
+    lockedReason: s.stage < u.minStage ? needsStage(u.minStage) : undefined,
+  }));
+}
+
 export function shopItems(s: GameState, tab: ShopTab): ShopItem[] {
   switch (tab) {
-    case "tables": return tableItems(s);
-    case "kitchen": return kitchenItems(s);
-    case "staff": return staffItems(s);
+    case "tables": return [...tableItems(s), ...upgradeItems(s, tab)];
+    case "kitchen": return [...kitchenItems(s), ...upgradeItems(s, tab)];
+    case "staff": return [...upgradeItems(s, tab), ...staffItems(s)];
     case "menu": return menuItems(s);
-    case "decor": return decorItems(s);
+    case "decor": return [...upgradeItems(s, tab), ...decorItems(s)];
   }
 }
 
@@ -126,7 +135,7 @@ export const findItem = (s: GameState, key: ItemKey): ShopItem | undefined =>
 export function isItemKey(v: string): v is ItemKey {
   if (["table", "space", "stove", "gear", "premium", "server", "cleaner", "chef", "sommelier"].includes(v)) return true;
   const [kind, id] = v.split(":");
-  return (kind === "dish" && !!id && isDishId(id)) || (kind === "decor" && !!id && isDecorId(id));
+  return (kind === "dish" && !!id && isDishId(id)) || (kind === "decor" && !!id && isDecorId(id)) || (kind === "up" && !!id && isUpgradeId(id));
 }
 
 /** Buys one shop item. Every rule about whether it's allowed lives here, not in the UI. */
@@ -160,6 +169,10 @@ function apply(s: GameState, key: ItemKey): void {
   } else if (kind === "decor" && id && isDecorId(id)) {
     s.decor = [...s.decor, id];
     s.fame += getDecor(id).fame;
+  } else if (kind === "up" && id && isUpgradeId(id)) {
+    s.upgrades = [...s.upgrades, id];
+    if (id === "karaoke") s.fame += 12;
+    if (id === "host") addNews(s, "A receptionist now greets guests at the door.", "good");
   }
 }
 

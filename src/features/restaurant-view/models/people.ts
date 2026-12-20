@@ -1,12 +1,15 @@
 import * as THREE from "three";
 import { PALETTE, box, cyl, mat, part, sphere } from "./kit";
 
-export type Role = "diner" | "owner" | "cook" | "chef" | "server" | "cleaner" | "inspector";
+export type Role = "diner" | "owner" | "cook" | "chef" | "server" | "cleaner" | "inspector" | HostRole;
+/** Whoever greets guests, by kind of place: Ate at the stall, Manang at the carinderia, a receptionist, a maître d'. */
+export type HostRole = "ate" | "manang" | "receptionist" | "maitre";
 
 const SKIN = ["#f1c9a5", "#d9a27b", "#b97d56", "#8d5a3b", "#e8b892"] as const;
 const SHIRTS = ["#5aa9d6", "#e2704f", "#f2c14e", "#7bb662", "#b48ad6", "#ef8fa6", "#4f7fb8", "#e6e1d3"] as const;
 const HAIR = ["#2b2622", "#4a3426", "#1d1a18", "#6b4a2f"] as const;
-const UNIFORM: Readonly<Record<Exclude<Role, "diner">, string>> = { owner: "#e2704f", cook: "#fbfbf7", chef: "#fbfbf7", server: "#2f5d78", cleaner: "#7bb662", inspector: "#c8a46a" };
+const UNIFORM: Readonly<Record<Exclude<Role, "diner">, string>> = { owner: "#e2704f", cook: "#fbfbf7", chef: "#fbfbf7", server: "#2f5d78", cleaner: "#7bb662", inspector: "#c8a46a",
+  ate: "#ef8fa6", manang: "#f2c14e", receptionist: "#38a89a", maitre: "#26262b" };
 
 const pickFrom = <T>(list: ReadonlyArray<T>, seed: number): T => list[Math.abs(Math.floor(seed)) % list.length] as T;
 
@@ -58,6 +61,28 @@ export function createPerson(role: Role, seed: number): THREE.Group {
     part(g, box(0.28, 0.32, 0.02), mat("#e9e4d8"), 0, 0.52, 0.17);
   }
   if (role === "server") part(g, box(0.3, 0.3, 0.02), mat(PALETTE.white), 0, 0.42, 0.18);
+  if (role === "ate") {
+    // Ate at the stall: floral blouse, apron with a coin pouch.
+    part(g, box(0.28, 0.3, 0.02), mat("#fbf3e2"), 0, 0.48, 0.17);
+    part(g, box(0.1, 0.08, 0.03), mat("#c4652a"), 0.06, 0.42, 0.19);
+    for (let i = 0; i < 4; i++) part(g, sphere(0.025, 4), mat("#fff6c2"), -0.1 + i * 0.07, 0.65 - (i % 2) * 0.08, 0.16);
+  }
+  if (role === "manang") {
+    // Manang at the carinderia counter: duster dress, hairnet, towel on the shoulder.
+    part(g, cyl(0.17, 0.24, 0.45, 8), mat("#f2c14e"), 0, 0.42, 0);
+    part(head, sphere(0.16, 8), mat("#c9c4b8", { opacity: 0.6 }), 0, 0.05, -0.02).scale.set(1, 0.8, 1);
+    part(g, box(0.1, 0.04, 0.3), mat(PALETTE.white), 0.17, 0.78, 0);
+  }
+  if (role === "receptionist") {
+    // Polo shirt with a name tag.
+    part(g, box(0.08, 0.04, 0.02), mat(PALETTE.white), 0.07, 0.68, 0.17);
+    part(g, box(0.12, 0.05, 0.02), mat("#2a7a6e"), 0, 0.78, 0.15);
+  }
+  if (role === "maitre") {
+    // Maître d': black suit, white shirt, bowtie, neat hair.
+    part(g, box(0.1, 0.3, 0.02), mat(PALETTE.white), 0, 0.64, 0.17);
+    part(g, box(0.1, 0.035, 0.03), mat("#8f3b4b"), 0, 0.77, 0.18);
+  }
   if (role === "cleaner") {
     const mop = new THREE.Group();
     part(mop, cyl(0.015, 0.015, 0.9, 5), mat(PALETTE.wood), 0, 0.45, 0);

@@ -4,7 +4,7 @@ import { Hud, inspectionCard, requestBubble, summaryCard, type View } from "@/fe
 import { MapScene } from "@/features/map-view";
 import {
   ALL_CITIES, REQUEST_INFO, actOneComplete, addNews, autoPrep, claimGoals, claimTrophies, closeDay, createGame, franchiseUnlocked, lossOf, parseSave, planDay,
-  planRequests, rollForecast, settleRequests, topProblem, addHosting, workingStoves,
+  planRequests, rollForecast, settleRequests, topProblem, addHosting, workingStoves, floorHelp,
   type CommandResult, type DayResult, type GameState, type Prep, type ServiceRequest, type Speed,
 } from "@/features/restaurant";
 import { RestaurantScene, type CrowdPlan, type HostEvent } from "@/features/restaurant-view";
@@ -15,7 +15,7 @@ import { readJson, writeJson } from "@/lib/storage";
 
 const HOW_TO_PLAY = `<h2>How to play</h2>
   <p><b>Every morning</b>, pick a special and how much food to cook.</p>
-  <p><b>At the door:</b> tap a waiting group, then tap a table that fits. When they leave, tap <b>Clear</b>. Do it yourself for tips and stars; staff are slower.</p>
+  <p><b>You run the floor.</b> Tap a waiting group, then a table that fits. Tap <b>Order</b>, then <b>Serve</b> when the plate is ready, then <b>Clear</b>. Nobody helps until you hire them, and guests who wait too long leave without paying.</p>
   <p><b>During service</b>, bubbles pop up: complaints, spills, plates waiting, fires, VIPs. <b>Tap them before the ring runs out.</b></p>
   <p><b>After closing</b>, use Shop to grow. Follow the goal at the top. Your dream: three Golden Spoons.</p>`;
 const TRACKS_OPEN = `<h2>Two trophy tracks are open!</h2>
@@ -92,6 +92,7 @@ export class GameController {
     if (s.marketStock === 0) rollForecast(s, this.rng);
     this.sound.setMuted(s.muted);
     this.scene.setPixelArt(s.pixelArt);
+    this.scene.setSpeed(s.speed);
     this.claimGoals(s, false);
     this.scene.sync(s);
     this.hud.setProblem(topProblem(s, s.history.at(-1)));
@@ -159,12 +160,12 @@ export class GameController {
       billEach: visible ? day.revenue / visible : 0,
       happyChance: Math.min(0.95, Math.max(0.1, (day.ratingAfter - 1.5) / 3)),
       dayLength: DAY_SECONDS,
-      // Cleaners get to dirty tables sooner; you're always fastest.
-      staffClearAfter: (DAY_SECONDS / 15) / (1 + s.cleaners * 0.6 + s.servers * 0.2),
+      // Only people you've hired help on the floor; you're always fastest.
+      help: floorHelp(s),
       menu: s.dishes,
       special: day.special,
       // More stoves, better gear and rested chefs cook each table's order faster.
-      cookSeconds: (DAY_SECONDS / 180) * Math.max(3, 13 - workingStoves(s) * 1.6 - s.gearLevel * 1.2),
+      cookSeconds: (DAY_SECONDS / 180) * Math.max(3, 13 - workingStoves(s) * 1.6 - s.gearLevel * 1.2) * floorHelp(s).cook,
       inspector: day.inspection ? { pleased: day.inspection.passed } : undefined,
     };
     if (day.inspection) this.hud.toast("A mysterious guest in a trench coat just walked in…", "good");
@@ -282,6 +283,8 @@ export class GameController {
 
   private setSpeed(speed: Speed): void {
     if (this.state) this.state.speed = speed;
+    this.scene.setSpeed(speed);
+    if (speed === 2) this.hud.toast("Fast: guests lose patience twice as quick, and your staff can't keep up. Stay sharp!");
     this.hud.render(true, this.paidToday);
   }
 

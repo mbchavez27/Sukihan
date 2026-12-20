@@ -419,3 +419,8 @@ button, [data-action], .party-tag, .seat-marker, .clear-tag, .order-tag, .serve-
   .hud-side { flex-direction: row; align-items: stretch; }
   .hud-settings { flex-direction: column; }
 }
+
+/* Toasts sit up top, under the goal, so they never cover the line at the door */
+.hud-toasts { bottom: auto; top: calc(env(safe-area-inset-top) + 118px); }
+@media (max-width: 760px) { .hud-toasts { top: calc(env(safe-area-inset-top) + 205px); } }
+.sheet-open .hud-toasts { top: calc(env(safe-area-inset-top) + 12px); }

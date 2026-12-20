@@ -17,3 +17,4 @@ export { autoPrep, expectedTomorrow, rollForecast, specialBoost, suggestedPlates
 export { REQUEST_INFO, addHosting, type Hosting, autoHandle, planRequests, rushTime, serviceMoney, settleRequests, type RequestInfo, type RequestKind, type ServiceRequest } from "./domain/requests.domain";
 export { MAX_SKILL, TIRED, callBack, chefClassCost, isTired, onDuty, restChef, syncChefs, trainChef, workingStoves } from "./domain/chefs.domain";
 export { PALENGKE_COST, PALENGKE_TASTE, PRICE_LEVELS, platesAvailable } from "./domain/prep.domain";
+export { UPGRADES, floorHelp, getUpgrade, hasUpgrade, isUpgradeId, type FloorHelp, type Upgrade, type UpgradeId } from "./domain/upgrades.domain";

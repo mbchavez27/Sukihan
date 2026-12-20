@@ -53,13 +53,13 @@ export function menuAverages(s: GameState): { price: number; cost: number; appea
   };
 }
 
-export const averageBill = (s: GameState): number => Math.round(menuAverages(s).price * BILL_MARKUP);
+export const averageBill = (s: GameState): number => Math.round(menuAverages(s).price * BILL_MARKUP * (s.upgrades.includes("qr") ? 1.04 : 1));
 
 export function dailyWages(s: GameState): number {
-  return (s.stoves - 1) * WAGES.helperCook + s.servers * WAGES.server + s.cleaners * WAGES.cleaner + (s.headChef ? WAGES.headChef : 0) + (s.sommelier ? WAGES.sommelier : 0);
+  return (s.stoves - 1) * WAGES.helperCook + s.servers * WAGES.server + s.cleaners * WAGES.cleaner + (s.headChef ? WAGES.headChef : 0) + (s.sommelier ? WAGES.sommelier : 0) + (s.upgrades.includes("host") ? 450 : 0);
 }
 
-export const decorPoints = (s: GameState): number => s.decor.reduce((sum, id) => sum + getDecor(id).points, 0);
+export const decorPoints = (s: GameState): number => s.decor.reduce((sum, id) => sum + getDecor(id).points, 0) + (s.upgrades.includes("karaoke") ? 3 : 0);
 
 export function tasteScore(s: GameState): number {
   const variety = Math.min(0.15, Math.max(0, s.dishes.length - 3) * 0.03);

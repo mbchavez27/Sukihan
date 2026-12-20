@@ -7,13 +7,15 @@ import type { Rng } from "@/lib/rng";
 import { layoutFor, seatsFor, type Layout } from "../domain/layout";
 import { createRoom, createSign, createStall, type RoomStyle } from "../models/building";
 import { createDecor } from "../models/decor";
-import { createProp } from "../models/carinderia";
+import { createProp, createReception } from "../models/carinderia";
+import { Street } from "./street";
+import { Walker } from "./walker";
 import { getDish } from "@/features/game-data";
 import { createTable } from "../models/furniture";
 import { createHood, createKitchenProp, createKitchenWall, createPass, createStation, createTuroTuro } from "../models/kitchen";
 import { box, mat, sphere } from "../models/kit";
-import { createPerson, createTray } from "../models/people";
-import { CustomerFlow, type CrowdPlan, type HostEvent, type Payment } from "./customers";
+import { createPerson, createTray, type HostRole } from "../models/people";
+import { CustomerFlow, type CrowdPlan, type HostEvent, type KitchenEvent, type Payment, type StaffJob } from "./customers";
 import type { HostStats } from "../domain/host-stand";
 
 const ROOM_STYLES: Readonly<Record<1 | 2 | 3, RoomStyle>> = {
@@ -22,7 +24,19 @@ const ROOM_STYLES: Readonly<Record<1 | 2 | 3, RoomStyle>> = {
   3: { floorA: "#f4efe6", floorB: "#3b3f46", wall: "#e8f1ee", trim: "#8f3b4b", awning: "#8f3b4b" },
 };
 const DIRT_SPOTS = 14;
-const SERVER_TRIP = 4;
+const FLAME = new THREE.ConeGeometry(0.06, 0.14, 6);
+const HOST_ROLE: Readonly<Record<StageLevel, HostRole>> = { 0: "ate", 1: "manang", 2: "receptionist", 3: "maitre" };
+
+/** Where the reception sits: a cash box beside the stall, or a desk just inside the door. */
+function receptionSpot(l: Layout, stage: StageLevel): { x: number; z: number } {
+  return stage === 0 ? { x: l.width / 2 + 0.7, z: l.depth / 2 - 1.2 } : { x: l.door.x - 1.25, z: l.depth / 2 - 0.85 };
+}
+
+/** The kitchen side of the serving window, where cooks put plates down. */
+function kitchenSide(l: Layout): THREE.Vector3 {
+  return l.kitchenWall ? new THREE.Vector3(l.pass.x, 0, l.kitchenWall.z - 0.45) : new THREE.Vector3(l.pass.x, 0, l.pass.z - 0.35);
+}
+
 const hash = (a: number, b: number) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v); };
 const ease = (t: number) => t * t * (3 - 2 * t);
 const wrap = (el: HTMLElement): HTMLElement => { const w = document.createElement("div"); w.append(el); return w; };
@@ -58,9 +72,13 @@ export class RestaurantScene {
   private keys = { room: "", tables: "", decor: "", staff: "" };
   private seats: ReturnType<typeof seatsFor> = [];
   private built = { tables: 0, stoves: 0 };
-  private cooks: THREE.Group[] = [];
-  private servers: Array<{ person: THREE.Group; tray: THREE.Group }> = [];
-  private cleaners: THREE.Group[] = [];
+  private cooks: Walker[] = [];
+  private servers: Walker[] = [];
+  private cleaners: Walker[] = [];
+  private host?: Walker;
+  private flames: Array<{ mesh: THREE.Mesh; stove: number }> = [];
+  private readonly street = new Street();
+  private idleFor = new Map<Walker, number>();
   private steam: Array<{ mesh: THREE.Mesh; origin: THREE.Vector3; phase: number }> = [];
   private dirt: THREE.Mesh[] = [];
   private readonly requests = new Map<number, CSS2DObject>();
@@ -68,6 +86,7 @@ export class RestaurantScene {
   /** Which stoves have a cook today (chefs on a day off leave theirs empty). */
   private cooksIn: boolean[] = [];
   private offToday: ReadonlyArray<number> = [];
+  private lastStaffT = 0;
   private fans: THREE.Group[] = [];
   private pixelArt = true;
   private fish?: THREE.Object3D;
@@ -103,10 +122,10 @@ export class RestaurantScene {
     road.rotation.x = -Math.PI / 2;
     road.position.set(0, -0.1, 0);
     road.receiveShadow = true;
-    this.scene.add(this.hemi, this.sun, this.sun.target, ground, road, this.roomGroup, this.furniture, this.decorGroup, this.staff, this.crowd, this.bubbleAnchor);
+    this.scene.add(this.hemi, this.sun, this.sun.target, ground, road, this.roomGroup, this.furniture, this.decorGroup, this.staff, this.crowd, this.bubbleAnchor, this.street.group);
     this.road = road;
 
-    this.flow = new CustomerFlow(this.crowd, rng, (e) => this.handlers.onHost(e));
+    this.flow = new CustomerFlow(this.crowd, rng, (e) => this.handlers.onHost(e), (j) => this.staffJob(j), (e) => this.kitchenEvent(e));
     this.scene.add(this.rain);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
@@ -152,7 +171,7 @@ export class RestaurantScene {
     if (tablesKey !== this.keys.tables) { this.keys.tables = tablesKey; this.buildFurniture(layout, s.tables, s.stoves, sameRoom); }
     const decorKey = s.decor.join(",");
     if (decorKey !== this.keys.decor) { this.keys.decor = decorKey; this.buildDecor(layout, s.decor); }
-    const staffKey = `${s.stoves}|${s.servers}|${s.cleaners}|${s.headChef}|${this.offToday.join(",")}`;
+    const staffKey = `${s.stage}|${s.stoves}|${s.servers}|${s.cleaners}|${s.headChef}|${s.upgrades.includes("host")}|${this.offToday.join(",")}`;
     if (staffKey !== this.keys.staff) { this.keys.staff = staffKey; this.buildStaff(s); }
     this.cleanliness = s.cleanliness;
   }
@@ -215,6 +234,9 @@ export class RestaurantScene {
     }
   }
 
+  /** Staff work at a human pace, so on Fast they fall behind. */
+  setSpeed(speed: number): void { this.flow.setSpeed(speed); }
+
   /** Chunky pixel-art look on or off. */
   setPixelArt(on: boolean): void {
     if (on === this.pixelArt) return;
@@ -248,6 +270,7 @@ export class RestaurantScene {
       if (blades) blades.rotation.z += dt * 14;
       if (head) head.rotation.y = Math.sin(timeMs / 2200) * 0.7;
     }
+    this.street.update(dt, Math.max(0, dayProgress - 0.6) / 0.4);
     if (this.fish) this.fish.position.x = Math.sin(timeMs / 1500) * 0.25;
     if (this.rain.visible) this.rain.position.y = -((timeMs / 1000) * 14 % 12);
     this.updateLight(dayProgress);
@@ -299,6 +322,11 @@ export class RestaurantScene {
       sign.position.set(0, stage === 0 ? 2.75 : 2.75, stage === 0 ? -layout.depth / 2 + 2.3 : -layout.depth / 2 - 0.1);
       this.roomGroup.add(sign);
     }
+    this.street.build(layout);
+    const desk = createReception(stage);
+    const r = receptionSpot(layout, stage);
+    desk.position.set(r.x, 0, r.z);
+    this.roomGroup.add(desk);
     this.fans = [];
     for (const p of layout.props) {
       const g = createProp(p.kind, menu);
@@ -335,11 +363,18 @@ export class RestaurantScene {
       this.furniture.add(t.group);
     });
     this.steam = [];
+    this.flames = [];
     layout.stoveSlots.slice(0, stoves).forEach((slot, i) => {
       const st = createStation(i);
       st.position.set(slot.x, 0, slot.z);
       fresh("stoves", i, st);
       this.furniture.add(st);
+      for (const dx of [-0.2, 0.2]) {
+        const flame = new THREE.Mesh(FLAME, mat("#ff9a3c", { emissive: "#ff7a1a" }));
+        flame.position.set(slot.x + dx, 0.93, slot.z);
+        this.furniture.add(flame);
+        this.flames.push({ mesh: flame, stove: i });
+      }
       if (layout.kitchenWall) {
         const hood = createHood();
         hood.position.set(slot.x, 0, slot.z);
@@ -370,28 +405,75 @@ export class RestaurantScene {
 
   private buildStaff(s: GameState): void {
     this.staff.clear();
+    this.idleFor.clear();
     const layout = this.layout;
     if (!layout) return;
     // Stove 0 is the owner's; each other stove belongs to a chef, who may have the day off.
     this.cooksIn = Array.from({ length: s.stoves }, (_, i) => i === 0 || !this.offToday.includes(s.chefs[i - 1]?.id ?? -1));
     this.cooks = Array.from({ length: s.stoves }, (_, i) => {
+      const slot = layout.stoveSlots[i] ?? { x: 0, z: 0 };
       const p = this.addStaff(createPerson(i === 0 ? "owner" : "cook", 40 + i));
       p.visible = this.cooksIn[i] ?? true;
-      return p;
+      return this.walker(p, new THREE.Vector3(slot.x, 0, slot.z + 0.6));
     });
     if (s.headChef) {
       const chef = this.addStaff(createPerson("chef", 70));
-      chef.position.set(layout.pass.x - 1.2, 0, layout.pass.z - 0.4);
-      chef.rotation.y = Math.PI;
+      chef.position.set(layout.pass.x - 1.2, 0, kitchenSide(layout).z);
+      chef.rotation.y = 0;
     }
-    this.servers = Array.from({ length: Math.min(10, s.servers) }, (_, i) => {
-      const person = this.addStaff(createPerson("server", 60 + i));
-      const tray = createTray();
-      tray.position.set(0.18, 0.78, 0.2);
-      person.add(tray);
-      return { person, tray };
-    });
-    this.cleaners = Array.from({ length: Math.min(8, s.cleaners) }, (_, i) => this.addStaff(createPerson("cleaner", 80 + i)));
+    const home = (k: number, n: number) => new THREE.Vector3(layout.pass.x + (k - (n - 1) / 2) * 0.5, 0, layout.pass.z + 0.55);
+    this.servers = Array.from({ length: Math.min(10, s.servers) }, (_, i) => this.walker(this.addStaff(createPerson("server", 60 + i)), home(i, Math.min(10, s.servers)), true));
+    this.cleaners = Array.from({ length: Math.min(8, s.cleaners) }, (_, i) =>
+      this.walker(this.addStaff(createPerson("cleaner", 80 + i)), new THREE.Vector3((i % 2 ? 1 : -1) * (layout.width / 2 - 0.6), 0, (layout.kitchenWall?.z ?? 0) + 0.8 + i * 0.4)));
+    this.host = undefined;
+    if (s.upgrades.includes("host")) {
+      const r = receptionSpot(layout, s.stage);
+      const person = this.addStaff(createPerson(HOST_ROLE[s.stage], 90));
+      this.host = this.walker(person, new THREE.Vector3(r.x, 0, r.z - 0.55));
+    }
+  }
+
+  /** Wraps a person in a walker; servers get a tray that shows while they carry plates. */
+  private walker(person: THREE.Group, home: THREE.Vector3, tray = false): Walker {
+    let carry: THREE.Object3D | undefined;
+    if (tray) {
+      carry = createTray();
+      carry.position.set(0.18, 0.78, 0.2);
+      carry.visible = false;
+      person.add(carry);
+    }
+    return new Walker(person, home, (on) => { if (carry) carry.visible = on; });
+  }
+
+  // ---------- staff at work ----------
+
+  /** Staff did a floor job: send someone to actually walk over and do it. */
+  private staffJob(j: StaffJob): void {
+    const l = this.layout;
+    if (!l) return;
+    const at = j.at.clone().add(new THREE.Vector3(0.55, 0, 0.35));
+    const least = (list: Walker[]) => list.toSorted((a, b) => a.queued - b.queued)[0];
+    switch (j.kind) {
+      case "seat": this.host?.go([{ at, dwell: 0.4 }]); return;
+      case "order": least(this.servers)?.go([{ at, dwell: 1.0 }]); return;
+      case "serve": least(this.servers)?.go([{ at: j.from ? new THREE.Vector3(j.from.x, 0, j.from.z + 0.5) : at, dwell: 0.3 }, { at, dwell: 0.4, carry: true }]); return;
+      case "clear": (least(this.cleaners) ?? least(this.servers))?.go([{ at, dwell: 1.2 }, { at: kitchenSide(l), carry: this.cleaners.length === 0 }]); return;
+    }
+  }
+
+  /** The kitchen reacts: a cook fetches ingredients for a new order, or carries a finished plate to the window. */
+  private kitchenEvent(e: KitchenEvent): void {
+    const l = this.layout;
+    if (!l) return;
+    const free = this.cooks.filter((c, i) => (this.cooksIn[i] ?? true) && !c.busy);
+    const cook = free[Math.floor(Math.random() * free.length)];
+    if (!cook) return;
+    const fridge = l.kitchenProps.find((p) => p.kind === "fridge"), prep = l.kitchenProps.find((p) => p.kind === "prep");
+    if (e === "order") cook.go([
+      { at: new THREE.Vector3(fridge?.x ?? l.width / 2 - 0.6, 0, (fridge?.z ?? l.stoveSlots[0]?.z ?? 0) + 0.55), dwell: 0.7 },
+      ...(prep ? [{ at: new THREE.Vector3(prep.x, 0, prep.z - 0.5), dwell: 0.6 }] : []),
+    ]);
+    else cook.go([{ at: kitchenSide(l), dwell: 0.4, carry: true }]);
   }
 
   private addStaff(p: THREE.Group): THREE.Group {
@@ -404,7 +486,8 @@ export class RestaurantScene {
     if (!l) return;
     // Small places get framed a bit wider so the street and passers-by stay in view.
     const size = Math.max(l.width, l.depth, 9);
-    const target = new THREE.Vector3(0, 0.4, 0.9);
+    // Aim a little toward the front so the door, the line and the reception stay above the bottom bar.
+    const target = new THREE.Vector3(0, 0.4, 0.9 + l.depth * 0.14);
     // Tall phone screens need the camera further back to fit the room's width.
     const fit = this.camera.aspect < 1 ? Math.pow(1 / this.camera.aspect, 0.7) : 1;
     const position = new THREE.Vector3(size * 0.8, size * 1.05, size * 1.3).multiplyScalar(fit);
@@ -423,39 +506,46 @@ export class RestaurantScene {
     const l = this.layout;
     if (!l) return;
     const pace = 0.8 + this.busy * 1.8;
-    this.cooks.forEach((c, k) => {
-      const slot = l.stoveSlots[k];
-      if (!slot) return;
-      c.position.set(slot.x + Math.sin(t * pace + k) * 0.15, Math.abs(Math.sin(t * pace * 3 + k)) * 0.03, slot.z + 0.6);
-      c.rotation.y = Math.PI;
+    const dt = Math.min(0.1, t - this.lastStaffT);
+    this.lastStaffT = t;
+    this.cooks.forEach((w, k) => {
+      w.update(dt);
+      // At the stove: stir and sway, a bit faster on busy days.
+      if (!w.busy) {
+        w.person.position.x = w.home.x + Math.sin(t * pace + k) * 0.15;
+        w.person.position.y = Math.abs(Math.sin(t * pace * 3 + k)) * 0.03;
+        w.person.rotation.y = Math.PI;
+      }
     });
     const busySeats = this.flow.busySeats;
-    const seats = this.seats;
-    this.servers.forEach(({ person, tray }, k) => {
-      const cycle = t / SERVER_TRIP + k * 0.37, phase = cycle % 1;
-      const pick = busySeats.length ? busySeats[Math.floor(hash(k, Math.floor(cycle)) * busySeats.length)] : undefined;
-      const seat = pick === undefined ? undefined : seats[pick];
-      const home = { x: l.pass.x + (k - this.servers.length / 2) * 0.45, z: l.pass.z + 0.55 };
-      const goal = seat ? { x: seat.x + 0.45, z: seat.z + 0.3 } : home;
-      let x = home.x, z = home.z, carrying = false;
-      if (phase < 0.4) { const e = ease(phase / 0.4); x += (goal.x - home.x) * e; z += (goal.z - home.z) * e; carrying = !!seat; }
-      else if (phase < 0.5) { x = goal.x; z = goal.z; }
-      else if (phase < 0.9) { const e = ease((phase - 0.5) / 0.4); x = goal.x + (home.x - goal.x) * e; z = goal.z + (home.z - goal.z) * e; }
-      const dx = x - person.position.x, dz = z - person.position.z, moving = Math.hypot(dx, dz) > 0.002;
-      if (moving) person.rotation.y = Math.atan2(dx, dz);
-      person.position.set(x, moving ? Math.abs(Math.sin(t * 14 + k)) * 0.05 : 0, z);
-      tray.visible = carrying;
-    });
-    this.cleaners.forEach((c, k) => {
-      const step = Math.floor(t / 4 + k * 0.5);
-      const tx = (hash(k, step) - 0.5) * (l.width - 1.4), tz = -l.depth / 2 + 2.4 + hash(k + 9, step) * (l.depth - 3.2);
-      const dx = tx - c.position.x, dz = tz - c.position.z;
-      c.position.x += dx * 0.03;
-      c.position.z += dz * 0.03;
-      if (Math.hypot(dx, dz) > 0.05) c.rotation.y = Math.atan2(dx, dz);
-      const mop = c.userData.mop as THREE.Object3D | undefined;
+    for (const w of this.servers) {
+      w.update(dt);
+      if (w.busy) { this.idleFor.set(w, 0); continue; }
+      w.person.rotation.y = 0;
+      // Idle servers check on a table now and then.
+      const idle = (this.idleFor.get(w) ?? 0) + dt;
+      this.idleFor.set(w, idle);
+      const seat = busySeats.length ? this.seats[busySeats[Math.floor(Math.random() * busySeats.length)] ?? 0] : undefined;
+      if (idle > 5 && seat) { this.idleFor.set(w, 0); w.go([{ at: new THREE.Vector3(seat.x + 0.45, 0, seat.z + 0.3), dwell: 0.8 }]); }
+    }
+    this.cleaners.forEach((w, k) => {
+      w.update(dt);
+      const mop = w.person.userData.mop as THREE.Object3D | undefined;
       if (mop) mop.rotation.y = Math.sin(t * 5 + k) * 0.6;
+      if (!w.busy && Math.random() < dt * 0.15) {
+        w.go([{ at: new THREE.Vector3((Math.random() - 0.5) * (l.width - 1.4), 0, (l.kitchenWall?.z ?? -l.depth / 2 + 2) + 0.8 + Math.random() * (l.depth / 2 - 1)), dwell: 1.5 }]);
+      }
     });
+    if (this.host) {
+      this.host.update(dt);
+      if (!this.host.busy) this.host.person.rotation.y = 0;
+    }
+    // Flames dance under the pots while someone's cooking.
+    for (const f of this.flames) {
+      const lit = this.cooksIn[f.stove] ?? true;
+      f.mesh.visible = lit;
+      if (lit) f.mesh.scale.set(1, 0.6 + Math.random() * (0.5 + this.busy * 0.6), 1);
+    }
     for (const child of this.furniture.children) {
       const g = child.userData.grow as number | undefined;
       if (g === undefined || g >= 1) continue;

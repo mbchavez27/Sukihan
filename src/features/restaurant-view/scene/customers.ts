@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { CSS2DObject } from "three/examples/jsm/renderers/CSS2DRenderer.js";
 import { between, pickOne, pickWeighted, type Rng } from "@/lib/rng";
-import { rushTime } from "@/features/restaurant";
+import { rushTime, type FloorHelp } from "@/features/restaurant";
 import { getDish, type DishId } from "@/features/game-data";
 import { foodImg } from "@/features/food-art";
 import { say, type LineKind } from "@/features/dialogue";
@@ -20,8 +20,8 @@ export interface CrowdPlan {
   readonly happyChance: number;
   /** Length of the business day in game seconds. */
   readonly dayLength: number;
-  /** Game seconds before your staff clear a dirty table on their own (fewer with more cleaners). */
-  readonly staffClearAfter: number;
+  /** Who helps on the floor when you don't tap, and how fast (0 = nobody hired for that job). */
+  readonly help: FloorHelp;
   /** A Golden Spoon inspector eats here today; `pleased` decides their face on the way out. */
   readonly inspector?: { readonly pleased: boolean };
   /** What's on the menu today; the special gets ordered more. */
@@ -32,6 +32,11 @@ export interface CrowdPlan {
 }
 
 export interface Payment { readonly amount: number; readonly at: THREE.Vector3; readonly happy: boolean; readonly inspector: boolean }
+
+/** A job a staff member walks over to do, so the scene can animate them. */
+export interface StaffJob { readonly kind: "seat" | "order" | "serve" | "clear"; readonly at: THREE.Vector3; readonly from?: THREE.Vector3 }
+/** Kitchen moments: an order came in, a plate is ready at the window. */
+export type KitchenEvent = "order" | "ready";
 
 /** Host-stand moments the controller turns into sounds. */
 export type HostEvent = "select" | "seat" | "clear" | "wrong" | "order" | "serve" | "ready" | "walkout";
@@ -71,6 +76,7 @@ export const STAFF_SEAT_AFTER = 7;
 /** Game seconds before a server takes an order, or carries out a ready plate, for you. */
 export const STAFF_ORDER_AFTER = 6;
 export const STAFF_SERVE_AFTER = 5;
+export const STAFF_CLEAR_AFTER = 12;
 /** Game seconds a group will stand in line before storming off. */
 export const PATIENCE = 20;
 /** Groups that see this many already waiting don't bother joining the line. */
@@ -139,7 +145,16 @@ export class CustomerFlow {
   private nextId = 0;
   private speech: Array<{ obj: CSS2DObject; life: number }> = [];
 
-  constructor(private readonly parent: THREE.Group, private readonly rng: Rng, private readonly onHost: (e: HostEvent) => void = () => {}) {
+  /** Current game speed: staff work at a human pace, so on Fast they fall behind. */
+  private speed = 1;
+
+  constructor(
+    private readonly parent: THREE.Group,
+    private readonly rng: Rng,
+    private readonly onHost: (e: HostEvent) => void = () => {},
+    private readonly onJob: (j: StaffJob) => void = () => {},
+    private readonly onKitchen: (e: KitchenEvent) => void = () => {},
+  ) {
     parent.add(this.markers);
   }
 
@@ -147,6 +162,15 @@ export class CustomerFlow {
 
   /** Scales a timer written for a normal day to today's day length. */
   private t(seconds: number): number { return seconds * ((this.plan?.dayLength ?? NORMAL_DAY) / NORMAL_DAY); }
+
+  setSpeed(speed: number): void { this.speed = Math.max(1, speed); }
+
+  /** Game seconds before staff do a job themselves: never if nobody's hired, and slower in game time on Fast. */
+  private staffAfter(base: number, rate: number): number {
+    return rate > 0 ? (this.t(base) / rate) * this.speed : Infinity;
+  }
+
+  private patience(): number { return this.t(PATIENCE) * (this.plan?.help.patience ?? 1); }
 
   /** Seats indexes with someone sitting (or walking) to them; servers and requests aim here. */
   get busySeats(): ReadonlyArray<number> {
@@ -226,15 +250,17 @@ export class CustomerFlow {
           p.waited += dt;
           if (p.lost) { if (p.waited > GIVE_UP_AFTER) { this.showEmote(p, false); this.sendHome(p, false); } break; }
           this.updatePatience(p);
-          if (p.waited >= this.t(PATIENCE)) { this.stormOff(p); break; }
+          if (p.waited >= this.patience()) { this.stormOff(p); break; }
           // First in line gets seated by staff once they've waited long enough.
-          if (p.waited >= this.t(STAFF_SEAT_AFTER) && this.firstWaiting() === p) this.seatAt(p, this.host.bestTable(p.members.length), "staff");
-          else if (p.waited > this.t(STAFF_SEAT_AFTER) * 1.6 && p.waited - dt <= this.t(STAFF_SEAT_AFTER) * 1.6) this.speak(p, "waitingLong", 0.6);
+          if (p.waited >= this.staffAfter(STAFF_SEAT_AFTER, this.plan.help.seat) && this.firstWaiting() === p) this.seatAt(p, this.host.bestTable(p.members.length), "staff");
+          else if (p.waited > this.patience() * 0.5 && p.waited - dt <= this.patience() * 0.5) this.speak(p, "waitingLong", 0.7);
           break;
         case "ordering":
           p.waited += dt;
-          this.ring(p.tableTag?.el, 1 - p.waited / this.t(STAFF_ORDER_AFTER));
-          if (p.waited >= this.t(STAFF_ORDER_AFTER)) this.takeOrder(p, "staff");
+          // With nobody to take orders, the ring shows the group getting restless instead.
+          this.ring(p.tableTag?.el, 1 - p.waited / Math.min(this.staffAfter(STAFF_ORDER_AFTER, this.plan.help.order), this.patience()));
+          if (p.waited >= this.staffAfter(STAFF_ORDER_AFTER, this.plan.help.order)) this.takeOrder(p, "staff");
+          else if (p.waited >= this.patience()) this.stormOff(p);
           break;
         case "cooking":
           p.timer -= dt;
@@ -243,8 +269,9 @@ export class CustomerFlow {
           break;
         case "ready":
           p.waited += dt;
-          this.ring(p.serveTag?.el, 1 - p.waited / this.t(STAFF_SERVE_AFTER));
-          if (p.waited >= this.t(STAFF_SERVE_AFTER)) this.serve(p, "staff");
+          this.ring(p.serveTag?.el, 1 - p.waited / Math.min(this.staffAfter(STAFF_SERVE_AFTER, this.plan.help.serve), this.patience()));
+          if (p.waited >= this.staffAfter(STAFF_SERVE_AFTER, this.plan.help.serve)) this.serve(p, "staff");
+          else if (p.waited >= this.patience()) this.stormOff(p);
           break;
         case "eating":
           p.timer -= dt;
@@ -260,7 +287,8 @@ export class CustomerFlow {
       }
       this.tickEmote(p, dt);
     }
-    for (const table of this.host.dueForStaff(this.clock, this.plan.staffClearAfter)) this.clearTable(table, "staff");
+    const clearAfter = this.staffAfter(STAFF_CLEAR_AFTER, this.plan.help.clear);
+    if (Number.isFinite(clearAfter)) for (const table of this.host.dueForStaff(this.clock, clearAfter)) this.clearTable(table, "staff");
     this.lineUpPlates();
     this.tickSpeech(dt);
     this.updateClearRings();
@@ -303,6 +331,7 @@ export class CustomerFlow {
     if (this.selected === p) this.select(undefined);
     p.table = table;
     p.phase = "to-seat";
+    if (by === "staff") this.onJob({ kind: "seat", at: this.tableCentre(table) });
     this.removeTag(p);
     const inside = v(layout.door.x, layout.door.z - 0.5);
     p.paths = this.seatsAt(table).slice(0, p.members.length).map((i) => {
@@ -317,6 +346,7 @@ export class CustomerFlow {
 
   private clearTable(table: number, by: Who): void {
     if (!this.host.clear(table, by)) return;
+    if (by === "staff") this.onJob({ kind: "clear", at: this.tableCentre(table) });
     this.clearTags.get(table)?.obj.removeFromParent();
     this.clearTags.delete(table);
     this.syncPlates();
@@ -372,7 +402,7 @@ export class CustomerFlow {
 
   /** The ring drains over the group's whole patience; the tag turns yellow, then red and angry. */
   private updatePatience(p: Party): void {
-    const left = Math.max(0, 1 - p.waited / this.t(PATIENCE));
+    const left = Math.max(0, 1 - p.waited / this.patience());
     const el = p.tag?.el;
     if (!el) return;
     el.style.setProperty("--left", left.toFixed(3));
@@ -381,13 +411,13 @@ export class CustomerFlow {
     el.classList.toggle("angry", left < 0.3);
   }
 
-  /** Waited too long: they leave angry and don't pay. */
+  /** Waited too long (in line, for an order, or for food): they leave angry and don't pay. */
   private stormOff(p: Party): void {
     this.host.walkout(p.members.length);
     this.showEmote(p, false);
     this.speak(p, "leaveAngry", 1);
     this.onHost("walkout");
-    this.sendHome(p, false);
+    this.sendHome(p, p.phase !== "queued");
   }
 
   private addClearTag(table: number): void {
@@ -399,7 +429,7 @@ export class CustomerFlow {
   }
 
   private updateClearRings(): void {
-    const after = this.plan?.staffClearAfter ?? 1;
+    const after = Math.min(this.staffAfter(STAFF_CLEAR_AFTER, this.plan?.help.clear ?? 0), this.t(STAFF_CLEAR_AFTER) * 2);
     this.host.tables.forEach((t, table) => {
       if (t.kind !== "dirty") return;
       this.clearTags.get(table)?.el.style.setProperty("--left", Math.max(0, 1 - (this.clock - t.since) / after).toFixed(3));
@@ -469,6 +499,8 @@ export class CustomerFlow {
     const pool = special && menu.includes(special) ? [...menu, special, special] : menu;
     p.dish = pickOne(this.rng, pool);
     this.host.record("order", by);
+    this.onKitchen("order");
+    if (by === "staff" && p.table !== undefined) this.onJob({ kind: "order", at: this.tableCentre(p.table) });
     p.phase = "cooking";
     p.timer = this.plan.cookSeconds;
     const chip = document.createElement("div");
@@ -490,6 +522,7 @@ export class CustomerFlow {
     this.markers.add(tag.obj);
     p.serveTag = tag;
     this.onHost("ready");
+    this.onKitchen("ready");
   }
 
   private serve(p: Party, by: Who): void {
@@ -497,6 +530,8 @@ export class CustomerFlow {
     p.serveTag?.obj.removeFromParent();
     p.serveTag = undefined;
     this.host.record("serve", by);
+    const pass = this.layout?.pass;
+    if (by === "staff" && pass) this.onJob({ kind: "serve", from: v(pass.x, pass.z), at: this.tableCentre(p.table) });
     for (const i of this.seatsAt(p.table).slice(0, p.members.length)) setPlateFood(this.plates[i], p.dish ?? "adobo");
     p.phase = "eating";
     p.timer = this.plan.dayLength * (p.inspector ? 0.3 : between(this.rng, 0.08, 0.13));

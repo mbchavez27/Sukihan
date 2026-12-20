@@ -100,6 +100,21 @@ e2e/                                 # Playwright journeys (+ a late-game save f
 - **Decor:** add it to `DECOR` in `restaurant/domain/decor.ts`, give it a model in `restaurant-view/models/decor.ts` and a spot in `layout.ts`.
 - **Goal:** add it to `GOALS` in `restaurant/domain/goals.domain.ts`. Goals run in order.
 
+## Human control first
+
+Nobody helps on the floor until you hire them (`features/restaurant/domain/upgrades.domain.ts`, `floorHelp`):
+a **receptionist** seats groups, **servers** take orders and carry plates, **cleaners** (or servers, slower) clear tables.
+You're always faster than staff. Groups that wait too long in line, for an order, or for their food storm off without paying.
+**Fast** is 2×: guests lose patience twice as quickly while staff keep a human pace, so they fall behind.
+
+Cheaper upgrades fill the gap between big purchases: waiting bench and TV (patience), GCash QR stand (bigger bills),
+bell at the window (servers serve sooner), pressure cooker (faster cooking), karaoke (cozy and fame).
+
+The reception changes with the place: Ate's cash box at the stall, Manang's cashier counter at the carinderia,
+a host stand at the restaurant and a maître d' podium in fine dining. Cooks walk to the fridge and carry plates
+to the window, flames flicker under the pots, servers and cleaners walk to the tables they're working, and the
+street around you has shophouses, apartments, power lines, traffic and people (`scene/street.ts`).
+
 ## Look and feel
 
 - **Pixel food art:** every dish is a 16×16 sprite (`features/food-art/sprites.ts`), shown on plates, in orders, in the Shop menu and in the morning prep card.

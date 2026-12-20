@@ -3,6 +3,7 @@ import { CITIES, DISHES } from "@/features/game-data";
 import { DECOR } from "../domain/decor";
 import { TRACK_DEFAULTS, type GameState } from "./game-state";
 import { syncChefs } from "../domain/chefs.domain";
+import { UPGRADES } from "../domain/upgrades.domain";
 
 const dishId = z.enum(DISHES.map((d) => d.id) as [string, ...string[]]);
 const decorId = z.enum(DECOR.map((d) => d.id) as [string, ...string[]]);
@@ -32,7 +33,8 @@ const v3Schema = z.object({
   cleanliness: unit, stage: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]),
   tables: z.number().int().min(1), stoves: z.number().int().min(1), gearLevel: z.number().int().min(0).max(3),
   servers: count, cleaners: count, headChef: z.boolean(), dishes: z.array(dishId).min(1), decor: z.array(decorId),
-  speed: z.union([z.literal(0), z.literal(1), z.literal(3)]), skipSummaries: z.boolean(),
+  // Old saves used 3 for Fast; it's 2 now.
+  speed: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3).transform(() => 2 as const)]), skipSummaries: z.boolean(),
   totals: z.object({ customers: z.number(), revenue: z.number() }), bestDayProfit: z.number(),
   history: z.array(dayResult), news: z.array(z.object({ day: z.number(), text: z.string(), tone: z.enum(["good", "bad", "neutral"]) })),
   goalsDone: z.array(z.string()),
@@ -51,6 +53,7 @@ const v4Schema = v3Schema.extend({
   marketStock: count.default(0),
   priceLevel: z.enum(["mura", "sakto", "mahal"]).default("sakto"),
   pixelArt: z.boolean().default(true),
+  upgrades: z.array(z.enum(UPGRADES.map((u) => u.id) as [string, ...string[]])).default([]),
 });
 
 /**

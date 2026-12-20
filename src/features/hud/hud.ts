@@ -41,7 +41,7 @@ type Sheet =
   | { readonly kind: "kitchen" }
   | { readonly kind: "city"; readonly city: CityId };
 
-const SPEED_BUTTONS: ReadonlyArray<readonly [Speed, "pause" | "play" | "fast", string]> = [[0, "pause", "Pause"], [1, "play", "Play"], [3, "fast", "Fast"]];
+const SPEED_BUTTONS: ReadonlyArray<readonly [Speed, "pause" | "play" | "fast", string]> = [[0, "pause", "Pause"], [1, "play", "Play"], [2, "fast", "Fast"]];
 
 /** The simple paper HUD: three numbers, a goal, a Shop button, the day clock, and the two trophy tracks. */
 export class Hud {
@@ -275,7 +275,7 @@ export class Hud {
       case "chef-back": return this.host.run((s) => callBack(s, Number(d.chef)));
       case "franchise": { const c = d.city; if (c && isCityId(c)) this.host.run((s) => openFranchise(s, c)); return; }
       case "city": { const c = d.city; if (c && isCityId(c)) { this.host.focusCity(c); this.setSheet({ kind: "city", city: c }); } return; }
-      case "speed": { const sp = Number(d.speed); if (sp === 0 || sp === 1 || sp === 3) this.host.setSpeed(sp); return; }
+      case "speed": { const sp = Number(d.speed); if (sp === 0 || sp === 1 || sp === 2) this.host.setSpeed(sp); return; }
       case "mute": { const s = this.host.state(); if (s) this.host.setMuted(!s.muted); return; }
       case "pixel": { const s = this.host.state(); if (s) this.host.setPixelArt(!s.pixelArt); return; }
       case "new-game": return this.host.requestNewGame();

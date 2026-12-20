@@ -1,9 +1,11 @@
 import { STARTER_DISHES, type CityId, type DishId } from "@/features/game-data";
 import type { DecorId } from "../domain/decor";
+import type { UpgradeId } from "../domain/upgrades.domain";
 import type { StageLevel } from "../domain/stages";
 
-export type Speed = 0 | 1 | 3;
-export const SPEEDS: ReadonlyArray<Speed> = [0, 1, 3];
+/** Paused, normal, or Fast (2×): on Fast guests lose patience twice as quickly while staff keep their pace. */
+export type Speed = 0 | 1 | 2;
+export const SPEEDS: ReadonlyArray<Speed> = [0, 1, 2];
 
 /** The five things that make a customer happy, each 0..1. */
 export interface Mood {
@@ -165,6 +167,8 @@ export interface GameState {
   /** Skip the morning prep card and use the suggested plan. */
   autoPrep: boolean;
   chefs: Chef[];
+  /** Small upgrades bought from the shop (bench, TV, receptionist, …). */
+  upgrades: UpgradeId[];
   /** Chunky pixel-art rendering (a look setting, saved with the game). */
   pixelArt: boolean;
   /** Today's prices; remembered for tomorrow's prep card. */
@@ -181,7 +185,7 @@ export const MAX_NEWS = 40;
 export const TRACK_DEFAULTS = {
   premiumIngredients: false, sommelier: false, spoons: 0, inspector: { status: "idle" as const, cooldownUntil: 0 },
   franchises: [] as Franchise[], brandHappiness: 3.5, trainingLevel: 0, trophies: [] as string[], muted: false,
-  debtDays: 0, lowStarDays: 0, specialStreak: 0, autoPrep: false, chefs: [], marketStock: 0, priceLevel: "sakto" as PriceLevel, pixelArt: true,
+  debtDays: 0, lowStarDays: 0, specialStreak: 0, autoPrep: false, chefs: [], marketStock: 0, priceLevel: "sakto" as PriceLevel, pixelArt: true, upgrades: [] as UpgradeId[],
 };
 
 export function createGame(brand: string): GameState {

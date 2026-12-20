@@ -190,3 +190,138 @@ export function createSorbetesCart(): THREE.Group {
   part(g, cyl(0.45, 0.05, 0.25, 8), mat(PALETTE.coral), 0.42, 1.95, 0);
   return g;
 }
+
+/** The reception, by kind of place: a cash box at the stall, a counter with a register, a host stand, a maître d' podium. */
+export function createReception(stage: 0 | 1 | 2 | 3): THREE.Group {
+  const g = new THREE.Group();
+  switch (stage) {
+    case 0: {
+      part(g, box(0.6, 0.7, 0.45), mat(PALETTE.wood), 0, 0.35, 0);
+      part(g, cyl(0.07, 0.07, 0.14, 8), mat("#c9cdd1", { rough: 0.3 }), -0.15, 0.77, 0);
+      part(g, box(0.16, 0.02, 0.12), mat(PALETTE.ink), 0.12, 0.71, 0);
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.18), flat(labelTexture("BAYAD DITO", "#fbf3e2", "#2b2622")));
+      sign.position.set(0, 0.5, 0.23);
+      g.add(sign);
+      break;
+    }
+    case 1: {
+      part(g, box(1.0, 0.95, 0.5), mat("#d9533f"), 0, 0.475, 0);
+      part(g, box(1.05, 0.04, 0.55), mat(PALETTE.wood), 0, 0.97, 0);
+      part(g, box(0.34, 0.2, 0.3), mat("#3b3f46"), -0.2, 1.09, 0);
+      part(g, box(0.3, 0.06, 0.02), mat("#9fe3dc", { emissive: "#6fd1c4" }), -0.2, 1.16, 0.16);
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.2), flat(labelTexture("CASHIER", "#f2c14e", "#2b2622")));
+      sign.position.set(0, 0.6, 0.26);
+      g.add(sign);
+      break;
+    }
+    case 2: {
+      part(g, box(0.6, 1.05, 0.45), mat("#f3e6d4"), 0, 0.525, 0);
+      part(g, box(0.66, 0.04, 0.5), mat("#38a89a"), 0, 1.07, 0);
+      for (let i = 0; i < 4; i++) part(g, box(0.22, 0.02, 0.3), mat(["#38a89a", "#f2c14e"][i % 2] ?? "#38a89a"), 0.1, 1.1 + i * 0.02, 0);
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.3), flat(labelTexture("PLEASE WAIT", "#fbf3e2", "#2a7a6e", "TO BE SEATED")));
+      sign.position.set(0, 0.62, 0.23);
+      g.add(sign);
+      break;
+    }
+    case 3: {
+      part(g, box(0.55, 1.1, 0.42), mat("#4a2a20"), 0, 0.55, 0);
+      part(g, box(0.6, 0.04, 0.48), mat("#c8a46a"), 0, 1.12, 0);
+      part(g, box(0.32, 0.03, 0.24), mat("#8f3b4b"), 0.05, 1.16, 0);
+      part(g, cyl(0.015, 0.015, 0.3, 5), mat("#c8a46a"), -0.2, 1.28, 0);
+      part(g, cyl(0.08, 0.05, 0.08, 8), mat("#fff1c2", { emissive: "#ffd36b" }), -0.2, 1.45, 0);
+      break;
+    }
+  }
+  return g;
+}
+
+function labelTexture(text: string, bg: string, fg: string, second?: string): THREE.CanvasTexture {
+  return pixelTexture(64, second ? 24 : 16, (x) => {
+    x.fillStyle = bg; x.fillRect(0, 0, 64, 24);
+    x.fillStyle = fg; x.font = "bold 7px monospace"; x.textBaseline = "top"; x.textAlign = "center";
+    x.fillText(text, 32, 4);
+    if (second) x.fillText(second, 32, 13);
+  });
+}
+
+const SHOPS = [
+  { name: "SARI-SARI STORE", wall: "#f2c14e", sign: "#d94a3a" },
+  { name: "PANADERYA", wall: "#f6e7c4", sign: "#a8641c" },
+  { name: "VULCANIZING", wall: "#9fc3d6", sign: "#2b2622" },
+  { name: "BARBERSHOP", wall: "#fbf3e2", sign: "#2f6f99" },
+  { name: "WATER REFILLING", wall: "#bfe3ea", sign: "#2f6f99" },
+  { name: "BOTIKA", wall: "#e8f1ee", sign: "#38a89a" },
+  { name: "LAUNDRY SHOP", wall: "#f6c6d3", sign: "#7a4a9a" },
+  { name: "COMPUTER SHOP", wall: "#d6cfbd", sign: "#26262b" },
+  { name: "LOTTO OUTLET", wall: "#fbe9a6", sign: "#d94a3a" },
+] as const;
+
+/** A two-storey shophouse with a roll-up front, an awning, window grilles and a pixel sign. */
+export function createShophouse(index: number, width: number): THREE.Group {
+  const g = new THREE.Group();
+  const shop = SHOPS[index % SHOPS.length] ?? SHOPS[0];
+  const h = 3.2 + (index % 3) * 0.5;
+  part(g, box(width, h, 3.6), mat(shop.wall), 0, h / 2, -1.8);
+  part(g, box(width + 0.1, 0.12, 3.8), mat(["#8f3b4b", "#2f6f99", "#5b6670"][index % 3] ?? "#8f3b4b"), 0, h + 0.06, -1.8);
+  // Ground floor: open shop front with a roll-up door half up.
+  part(g, box(width - 0.5, 1.5, 0.05), mat("#3b3f46"), 0, 0.75, 0.01);
+  part(g, box(width - 0.5, 0.6, 0.06), mat("#b9bcc0", { rough: 0.4 }), 0, 1.8, 0.02);
+  part(g, box(width + 0.2, 0.06, 0.8), mat(shop.sign), 0, 2.2, 0.4).rotation.x = 0.15;
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(width - 0.4, 0.42), flat(labelTexture(shop.name, "#fbf3e2", shop.sign)));
+  sign.position.set(0, 2.55, 0.03);
+  g.add(sign);
+  // Upstairs: a window with grilles and a potted plant.
+  part(g, box(1.0, 0.7, 0.04), mat("#9fd6e6"), -width / 4, h - 0.8, 0.02);
+  for (let i = 0; i < 4; i++) part(g, box(0.02, 0.7, 0.06), mat(PALETTE.ink), -width / 4 - 0.4 + i * 0.27, h - 0.8, 0.05);
+  part(g, cyl(0.1, 0.08, 0.15, 6), mat(PALETTE.pot), width / 4, h - 1.1, 0.12);
+  part(g, sphere(0.16, 6), mat(PALETTE.leaf), width / 4, h - 0.95, 0.12);
+  return g;
+}
+
+/** A taller building behind the block: apartments with a water tank on the roof. */
+export function createBackBuilding(index: number, width: number): THREE.Group {
+  const g = new THREE.Group();
+  const h = 5 + (index % 3) * 1.6;
+  const wall = ["#e8dcc8", "#d6cfbd", "#c9d9d4", "#efd8c0"][index % 4] ?? "#e8dcc8";
+  part(g, box(width, h, 4), mat(wall), 0, h / 2, 0);
+  for (let f = 0; f < Math.floor(h / 1.4); f++) for (let w = 0; w < Math.floor(width / 1.3); w++) {
+    part(g, box(0.6, 0.55, 0.04), mat(f % 2 ? "#9fd6e6" : "#bfe3ea"), -width / 2 + 0.75 + w * 1.3, 1 + f * 1.4, 2.02);
+  }
+  part(g, cyl(0.45, 0.45, 0.8, 10), mat("#2f6f99"), width / 4, h + 0.55, 0);
+  part(g, box(0.1, 0.4, 0.1), mat(PALETTE.darkSteel), width / 4, h + 0.15, 0);
+  return g;
+}
+
+/** A jeepney: long, chrome-trimmed and painted loud. `userData.speed` is set by the street. */
+export function createJeepney(seed: number): THREE.Group {
+  const g = new THREE.Group();
+  const body = ["#d94a3a", "#2f6f99", "#5c9b3c", "#f2c14e", "#7a4a9a"][seed % 5] ?? "#d94a3a";
+  part(g, box(2.8, 0.75, 1.1), mat(body), 0, 0.75, 0);
+  part(g, box(2.85, 0.08, 1.15), mat("#c9cdd1", { rough: 0.25 }), 0, 0.38, 0);
+  part(g, box(2.4, 0.45, 1.05), mat("#9fd6e6", { opacity: 0.7 }), -0.15, 1.35, 0);
+  part(g, box(2.9, 0.08, 1.2), mat("#fbf3e2"), -0.1, 1.6, 0);
+  part(g, box(0.5, 0.55, 1.1), mat("#c9cdd1", { rough: 0.25 }), 1.55, 0.7, 0);
+  part(g, box(0.06, 0.4, 0.3), mat("#f2c14e"), 1.8, 0.75, 0);
+  for (let i = 0; i < 6; i++) part(g, box(0.3, 0.06, 0.02), mat(["#f2c14e", "#fbf3e2", "#d94a3a"][i % 3] ?? "#f2c14e"), -1.2 + i * 0.45, 1.0, 0.56);
+  part(g, box(0.1, 0.35, 0.1), mat("#c9cdd1"), 1.4, 1.85, 0.4);
+  for (const [x, z] of [[1.1, 0.55], [1.1, -0.55], [-1.0, 0.55], [-1.0, -0.55]] as const) part(g, cyl(0.24, 0.24, 0.15, 12), mat(PALETTE.ink), x, 0.24, z).rotation.x = Math.PI / 2;
+  return g;
+}
+
+/** A street lamp; `userData.bulb` lights up in the evening. */
+export function createLamp(): THREE.Group {
+  const g = new THREE.Group();
+  part(g, cyl(0.05, 0.07, 3.2, 6), mat(PALETTE.darkSteel), 0, 1.6, 0);
+  part(g, box(0.7, 0.05, 0.05), mat(PALETTE.darkSteel), -0.3, 3.15, 0);
+  const bulb = part(g, box(0.3, 0.08, 0.16), mat("#fff6d0", { emissive: "#000000" }), -0.6, 3.1, 0);
+  g.userData.bulb = bulb;
+  return g;
+}
+
+/** A leafy mango tree. */
+export function createTree(seed: number): THREE.Group {
+  const g = new THREE.Group();
+  part(g, cyl(0.12, 0.18, 1.4, 6), mat(PALETTE.darkWood), 0, 0.7, 0);
+  for (let i = 0; i < 4; i++) part(g, sphere(0.55 + (i % 2) * 0.15, 7), mat(i % 2 ? "#5c9b3c" : "#4f8a34"), Math.sin(i * 2 + seed) * 0.35, 1.7 + (i % 2) * 0.3, Math.cos(i * 2 + seed) * 0.35);
+  return g;
+}

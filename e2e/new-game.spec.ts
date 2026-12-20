@@ -14,7 +14,7 @@ test("a new player sees their stall, the first goal and can buy a table", async 
   await expect(page.locator("#hud-goal")).toContainText("Serve 60 customers");
 
   await page.getByRole("button", { name: "Shop" }).click();
-  await page.getByRole("button", { name: "₱2,500" }).click();
+  await page.locator("#item-table").getByRole("button", { name: "₱2,500" }).click();
   await expect(page.getByText("Add a table: done!")).toBeVisible();
   await expect(page.getByText("3 / 3")).toBeVisible();
 });
@@ -24,7 +24,7 @@ test("a business day ends with a summary and a tip", async ({ page }) => {
   await page.clock.install();
   await openStall(page);
   await page.getByRole("button", { name: "Fast" }).click();
-  await page.clock.runFor(8_000);
+  await page.clock.runFor(11_000);
   await expect(page.getByRole("heading", { name: "Day 1 done!" })).toBeVisible();
   await expect(page.getByText("Tip:")).toBeVisible();
   await page.getByRole("button", { name: "Open tomorrow" }).click();
