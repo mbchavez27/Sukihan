@@ -236,6 +236,14 @@ h2, h3, .hand, #hud-cash, .brand-card b, .tool span { font-family: Kalam, "Comic
 #hud-mute { width: 40px; height: 38px; border-radius: 10px; border: 2px solid var(--ink); background: var(--paper-2); display: grid; place-items: center; box-shadow: 0 2px 0 var(--ink); }
 #hud-mute svg { width: 18px; height: 18px; }
 
+/* Losing */
+.hb-money.danger, .brand-card.danger { background-color: #ffe3dc; animation: alarm 1.2s ease-in-out infinite; }
+.hb-money.danger #hud-today { color: var(--bad); }
+@keyframes alarm { 50% { box-shadow: 0 0 0 6px rgba(207,74,58,.25), var(--sheet-shadow); } }
+.mishap { margin: 0 0 8px !important; padding: 6px 10px; border-radius: 10px; background: #e3eef5; border: 2px solid #5a7f99; font-weight: 800; font-size: 14px; }
+.closed-sign { display: inline-block; font: 700 30px Kalam, cursive; color: #fff; background: var(--bad); border: 3px solid var(--ink); border-radius: 10px; padding: 2px 18px; transform: rotate(-6deg); box-shadow: 0 4px 0 var(--ink); margin-bottom: 6px; }
+.game-over .ledger { max-width: 260px; margin: 0 auto; }
+
 /* Dialog */
 .dialog-backdrop { position: fixed; inset: 0; background: rgba(60, 48, 30, .35); display: grid; place-items: center; padding: 20px; z-index: 10; backdrop-filter: blur(4px); }
 .dialog-backdrop[hidden] { display: none; }

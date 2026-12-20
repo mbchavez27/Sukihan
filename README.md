@@ -17,6 +17,17 @@ A simple restaurant game. Start with a street stall, two plastic tables and one 
 - **Franchise:** an accurate 3D map of the Philippines with real Natural Earth coastlines (86 islands), the Cordillera and Sierra Madre ranges, Mayon, Apo, Kanlaon and Pinatubo, Laguna de Bay, Taal and Lanao, plus cities filled with buildings sized by population. Tap a city to open a branch. Branches send money home every day; opening fast makes them slip, and training lifts them. Luzon first, Visayas at 4 branches, Mindanao at 9. All 21 cities win the track.
 - **Both:** if branch happiness falls below 3.5 stars, the inspector hears about it. Win both tracks to become the **Pambansang Kainan**.
 
+### Losing
+
+You can lose, but the game always warns you first with a red bubble, a flashing money card and a countdown:
+
+- **Bankrupt:** 5 days in a row ending in debt. Staff wages and rent are due every day, so overhiring early is the classic way to go under.
+- **Closed for good:** 5 days in a row under 2 stars. Usually caused by a dirty place and long lines.
+- **Branches quit:** if franchise happiness falls under 2 stars, your newest branch leaves the chain each day until you train them.
+- **Bad luck after the first week:** typhoons keep most people home for a day, and a dirty restaurant can get a health inspector's fine plus a star hit.
+
+Losing clears the save and shows what you built. The test bot plays the whole game without losing on several seeds; a bot that hires everyone on day one goes bankrupt.
+
 ### Feel
 
 A guided "Tap!" pointer for goals you finish by buying something, confetti for big moments, and synthesized sounds with a mute button: coins, purchases, goals, the inspector's drumroll and a fanfare.

@@ -12,3 +12,4 @@ export {
   ALL_CITIES, MAX_TRAINING, REGION_UNLOCKS, branchRoyalty, brandTarget, franchiseCost, franchiseStatus, franchiseUnlocked, hasBranch,
   openFranchise, regionOpen, totalRoyalties, trainFranchisees, trainingCost, type FranchiseStatus,
 } from "./domain/franchise.domain";
+export { BRANCH_QUIT_HAPPINESS, STAR_FLOOR, STRIKES_TO_LOSE, daysLeft, lossOf, type Loss, type LossReason } from "./domain/losing.domain";

@@ -118,14 +118,17 @@ export function inspectionCard(i: Inspection): string {
 }
 
 export function summaryCard(r: DayResult, problem: Problem | undefined): string {
+  const mishap = r.mishap?.kind === "typhoon" ? `<p class="mishap">Typhoon ${esc(r.mishap.name)} kept most people home.</p>`
+    : r.mishap?.kind === "health-fine" ? `<p class="mishap">A health inspector fined you ${peso(r.mishap.fine)} for the mess, and word got around.</p>` : "";
   const starsDelta = r.ratingAfter - r.ratingBefore, fameDelta = r.fameAfter - r.fameBefore;
   const costs = r.ingredients + r.wages + r.rent;
-  return `<h2>Day ${r.day} done!</h2>
+  return `<h2>Day ${r.day} done!</h2>${mishap}
     <div class="summary">
       <div class="big-stat"><b>${r.served}</b><span>customers served${r.lost ? ` · <em class="bad">${r.lost} left</em>` : ""}</span></div>
       <div class="ledger"><span>Sales</span><b class="money">${signedPeso(r.revenue)}</b></div>
       ${r.royalties ? `<div class="ledger"><span>Franchise branches</span><b class="money">${signedPeso(r.royalties)}</b></div>` : ""}
       <div class="ledger"><span>Food, staff & rent</span><b class="bad">${signedPeso(-costs)}</b></div>
+      ${r.mishap?.kind === "health-fine" ? `<div class="ledger"><span>Health fine</span><b class="bad">${signedPeso(-r.mishap.fine)}</b></div>` : ""}
       <div class="ledger total"><span>Profit</span><b class="${r.profit < 0 ? "bad" : "money"}">${signedPeso(r.profit)}</b></div>
       <div class="deltas"><span>${stars(r.ratingAfter)} ${r.ratingAfter.toFixed(1)} <em class="${starsDelta >= 0 ? "money" : "bad"}">${starsDelta >= 0 ? "▲" : "▼"}${Math.abs(starsDelta).toFixed(1)}</em></span>
         <span class="fame-inline">${icon("fame")} ${Math.round(r.fameAfter)} fame <em class="${fameDelta >= 0 ? "money" : "bad"}">${fameDelta >= 0 ? "▲" : "▼"}${Math.abs(Math.round(fameDelta))}</em></span></div>

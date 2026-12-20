@@ -40,7 +40,12 @@ export interface DayResult {
   readonly royalties: number;
   /** Set on the day a Golden Spoon inspector came to eat. */
   readonly inspection?: Inspection;
+  /** Bad luck that hit today. */
+  readonly mishap?: Mishap;
 }
+
+/** Things that go wrong on their own. A typhoon keeps people home; a dirty kitchen gets fined. Fines are included in `profit`. */
+export type Mishap = { readonly kind: "typhoon"; readonly name: string } | { readonly kind: "health-fine"; readonly fine: number };
 
 export interface Inspection {
   /** The spoon being tried for: 1, 2 or 3. */
@@ -95,6 +100,11 @@ export interface GameState {
   /** Trophies already celebrated, so the big card shows once. */
   trophies: string[];
   muted: boolean;
+  // ----- Losing -----
+  /** Days in a row that ended with cash below zero. Five means bankruptcy. */
+  debtDays: number;
+  /** Days in a row that ended below 2 stars. Five means nobody comes anymore. */
+  lowStarDays: number;
 }
 
 export const STARTING_CASH = 15_000;
@@ -105,6 +115,7 @@ export const MAX_NEWS = 40;
 export const TRACK_DEFAULTS = {
   premiumIngredients: false, sommelier: false, spoons: 0, inspector: { status: "idle" as const, cooldownUntil: 0 },
   franchises: [] as Franchise[], brandHappiness: 3.5, trainingLevel: 0, trophies: [] as string[], muted: false,
+  debtDays: 0, lowStarDays: 0,
 };
 
 export function createGame(brand: string): GameState {

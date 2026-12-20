@@ -4,8 +4,9 @@ import { capacity, dailyWages } from "./restaurant.domain";
 import { findItem, type ItemKey, type ShopTab } from "./shop.domain";
 import { LAST_STAGE, STAGES, stageOf, type StageLevel } from "./stages";
 import { BRAND_HAPPINESS_FOR_SPOONS, spoonCheck } from "./spoons.domain";
+import { STAR_FLOOR, STRIKES_TO_LOSE, daysLeft } from "./losing.domain";
 
-export type ProblemId = "line" | "dirty" | "slow-service" | "bland" | "plain" | "empty" | "losing-money" | "branches-slipping" | "inspector-ready";
+export type ProblemId = "bankruptcy-warning" | "stars-warning" | "line" | "dirty" | "slow-service" | "bland" | "plain" | "empty" | "losing-money" | "branches-slipping" | "inspector-ready";
 
 /** Where tapping the bubble takes the player. */
 export type ProblemFix = { readonly kind: "shop"; readonly tab: ShopTab; readonly item?: ItemKey } | { readonly kind: "map" } | { readonly kind: "spoons" };
@@ -31,6 +32,13 @@ const LIMIT_FIX = {
 /** Looks at yesterday and picks one problem, most urgent first. Undefined when all is well. */
 export function topProblem(s: GameState, day: DayResult | undefined): Problem | undefined {
   if (!day) return undefined;
+  const danger = daysLeft(s);
+  if (danger?.reason === "bankrupt") {
+    return { id: "bankruptcy-warning", title: `In debt! ${danger.days} day${danger.days === 1 ? "" : "s"} left`, tip: "Get back above ₱0 or the bank closes you. Let staff go, or add tables so more people can eat.", fix: shop("staff") };
+  }
+  if (danger?.reason === "no-customers" || s.rating < 2) {
+    return { id: "stars-warning", title: danger ? `Customers are furious! ${danger.days} day${danger.days === 1 ? "" : "s"} left` : "Customers are unhappy", tip: `Below ${STAR_FLOOR} stars for ${STRIKES_TO_LOSE} days and nobody comes back. Clean up and fix the line first.`, fix: shop(s.cleanliness < 0.5 ? "staff" : "tables", s.cleanliness < 0.5 ? "cleaner" : undefined) };
+  }
   if (day.profit < 0 && s.cash < dailyWages(s) * 3) {
     return { id: "losing-money", title: "Losing money!", tip: `You lost ${peso(-day.profit)} yesterday. Let some staff go or add tables.`, fix: shop("staff") };
   }
@@ -46,7 +54,7 @@ export function topProblem(s: GameState, day: DayResult | undefined): Problem | 
     if (findItem(s, fix.item)?.status !== "maxed") return { id: "line", title: `${day.lost} people left!`, tip: fix.tip, fix: shop(fix.tab, fix.item) };
   }
   if (s.franchises.length && s.brandHappiness < BRAND_HAPPINESS_FOR_SPOONS) {
-    return { id: "branches-slipping", title: "Branches slipping", tip: "Franchise customers are less happy. Train your franchisees on the Map.", fix: { kind: "map" } };
+    return { id: "branches-slipping", title: "Branches slipping", tip: s.brandHappiness < 2.3 ? "Branches below 2 stars start quitting! Train your franchisees on the Map now." : "Franchise customers are less happy. Train your franchisees on the Map.", fix: { kind: "map" } };
   }
   if (day.mood.service < 0.55) return { id: "slow-service", title: "Slow service", tip: "Customers wait too long for their food. Hire a server.", fix: shop("staff", "server") };
   if (day.mood.taste < 0.45) return { id: "bland", title: "Food is just okay", tip: "Learn a new dish or get better kitchen gear.", fix: shop("menu") };

@@ -95,6 +95,7 @@ export class RestaurantScene {
     this.road = road;
 
     this.flow = new CustomerFlow(this.crowd, rng);
+    this.scene.add(this.rain);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     Object.assign(this.controls, { enablePan: false, enableDamping: true, dampingFactor: 0.08, minPolarAngle: 0.3, maxPolarAngle: 1.25, rotateSpeed: 0.6 });
@@ -107,6 +108,19 @@ export class RestaurantScene {
   }
 
   private readonly road: THREE.Mesh;
+  /** Typhoon rain: streaks that fall and wrap around. */
+  private readonly rain = (() => {
+    const n = 900, pos = new Float32Array(n * 6);
+    for (let i = 0; i < n; i++) {
+      const x = (Math.random() - 0.5) * 30, y = Math.random() * 12, z = (Math.random() - 0.5) * 30;
+      pos.set([x, y, z, x - 0.08, y - 0.45, z], i * 6);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    const lines = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: "#9fc3d6", transparent: true, opacity: 0.55 }));
+    lines.visible = false;
+    return lines;
+  })();
 
   /** Brings the 3D restaurant in line with the game state. Rebuilds only what changed. */
   sync(s: GameState): void {
@@ -129,9 +143,10 @@ export class RestaurantScene {
     this.cleanliness = s.cleanliness;
   }
 
-  startDay(plan: CrowdPlan, busy: number): void {
+  startDay(plan: CrowdPlan, busy: number, rain = false): void {
     this.busy = busy;
     this.flow.startDay(plan);
+    this.rain.visible = rain;
   }
 
   /** Everyone still eating pays up. Returns what they paid. */
@@ -164,7 +179,9 @@ export class RestaurantScene {
     this.animateSteam(timeMs / 1000);
     this.dirt.forEach((d, i) => { d.visible = i < Math.round(Math.max(0, 0.85 - this.cleanliness) * DIRT_SPOTS * 1.3); });
     if (this.fish) this.fish.position.x = Math.sin(timeMs / 1500) * 0.25;
+    if (this.rain.visible) this.rain.position.y = -((timeMs / 1000) * 14 % 12);
     this.updateLight(dayProgress);
+    if (this.rain.visible) { this.sun.intensity *= 0.45; this.hemi.intensity *= 0.7; }
     if (!this.active) return;
     this.updateFlight(dt);
     this.controls.update();

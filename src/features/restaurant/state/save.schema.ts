@@ -16,6 +16,7 @@ const dayResult = z.object({
   ratingBefore: z.number(), ratingAfter: z.number(), fameBefore: z.number(), fameAfter: z.number(), cleanlinessAfter: unit,
   royalties: z.number().default(0),
   inspection: z.object({ spoon: z.number().int().min(1).max(3), passed: z.boolean(), reason: z.string().optional() }).optional(),
+  mishap: z.discriminatedUnion("kind", [z.object({ kind: z.literal("typhoon"), name: z.string() }), z.object({ kind: z.literal("health-fine"), fine: z.number() })]).optional(),
 });
 
 const v3Schema = z.object({
@@ -35,6 +36,8 @@ const v4Schema = v3Schema.extend({
   inspector: z.object({ status: z.enum(["idle", "booked"]), cooldownUntil: z.number() }),
   franchises: z.array(z.object({ city: cityId, openedDay: z.number().int() })),
   brandHappiness: z.number().min(0).max(5), trainingLevel: count, trophies: z.array(z.string()), muted: z.boolean(),
+  // Added after v4 shipped; older v4 saves start these counters at zero.
+  debtDays: count.default(0), lowStarDays: count.default(0),
 });
 
 /**

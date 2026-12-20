@@ -1,6 +1,6 @@
 import { isCityId, type CityId } from "@/features/game-data";
 import {
-  ALL_CITIES, MAX_SPOONS, bookInspector, buy, currentGoal, franchiseUnlocked, isItemKey, isShopTab, letGo, openFranchise, spoonCheck, stageOf,
+  ALL_CITIES, MAX_SPOONS, bookInspector, daysLeft, buy, currentGoal, franchiseUnlocked, isItemKey, isShopTab, letGo, openFranchise, spoonCheck, stageOf,
   trainFranchisees, type CommandResult, type GameState, type ItemKey, type NewsItem, type Problem, type ShopTab, type Speed,
 } from "@/features/restaurant";
 import { peso, signedPeso } from "@/lib/format";
@@ -105,6 +105,7 @@ export class Hud {
     if (!s) return;
     this.el.brand.textContent = s.brand;
     this.el.stars.innerHTML = `${stars(s.rating)} <b>${s.rating.toFixed(1)}</b>`;
+    this.el.stars.closest(".brand-card")?.classList.toggle("danger", s.lowStarDays > 0);
     this.el.place.textContent = `${stageOf(s.stage).name} · Day ${s.day + 1}`;
     this.el.fame.textContent = String(Math.round(s.fame));
     this.updateCash(s.cash, todayEarned);
@@ -126,7 +127,9 @@ export class Hud {
   /** Fast path for money arriving during the day. */
   updateCash(cash: number, todayEarned: number): void {
     this.el.cash.textContent = peso(cash);
-    this.el.today.textContent = `${signedPeso(todayEarned)} today`;
+    const danger = this.host.state() ? daysLeft(this.host.state() as GameState) : undefined;
+    this.el.today.textContent = danger?.reason === "bankrupt" ? `In debt · ${danger.days} day${danger.days === 1 ? "" : "s"} to fix it` : `${signedPeso(todayEarned)} today`;
+    this.el.cash.closest(".hb-money")?.classList.toggle("danger", danger?.reason === "bankrupt");
   }
 
   private followFix(p: Problem): void {

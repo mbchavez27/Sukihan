@@ -3,7 +3,7 @@ import type { CityId } from "@/features/game-data";
 import { Hud, inspectionCard, summaryCard, type View } from "@/features/hud";
 import { MapScene } from "@/features/map-view";
 import {
-  ALL_CITIES, actOneComplete, addNews, claimGoals, claimTrophies, closeDay, createGame, franchiseUnlocked, parseSave, planDay, topProblem,
+  ALL_CITIES, actOneComplete, addNews, claimGoals, claimTrophies, closeDay, createGame, franchiseUnlocked, lossOf, parseSave, planDay, topProblem,
   type CommandResult, type DayResult, type GameState, type Speed,
 } from "@/features/restaurant";
 import { RestaurantScene, type CrowdPlan } from "@/features/restaurant-view";
@@ -125,7 +125,8 @@ export class GameController {
       inspector: day.inspection ? { pleased: day.inspection.passed } : undefined,
     };
     if (day.inspection) this.hud.toast("A mysterious guest in a trench coat just walked in…", "good");
-    this.scene.startDay(crowd, Math.min(1, day.served / 60));
+    if (day.mishap?.kind === "typhoon") this.hud.toast(`Typhoon ${day.mishap.name}! Most people are staying home today.`);
+    this.scene.startDay(crowd, Math.min(1, day.served / 60), day.mishap?.kind === "typhoon");
     this.hudDirty = true;
   }
 
@@ -136,6 +137,8 @@ export class GameController {
     const actOneBefore = actOneComplete(s);
     closeDay(s, day, this.paidToday);
     this.today = undefined;
+    const loss = lossOf(s);
+    if (loss) return this.gameOver(s, loss.title, loss.line);
     this.claimGoals(s, true);
     const problem = topProblem(s, day);
     this.hud.setProblem(problem);
@@ -172,6 +175,22 @@ export class GameController {
     if (!s.skipSummaries) cards.push((next) => this.showSummary(day, next));
     const run = (i: number) => { const c = cards[i]; if (c) c(() => run(i + 1)); else this.openDay(); };
     run(0);
+  }
+
+  /** The restaurant closes for good: show what the player built, clear the save, offer a fresh start. */
+  private gameOver(s: GameState, title: string, line: string): void {
+    this.state = undefined;
+    writeJson(SAVE_KEY, null);
+    this.sound.play("fail");
+    this.hud.setProblem(undefined);
+    this.hud.dialog.card(`<div class="reveal game-over"><div class="closed-sign" aria-hidden="true">CLOSED</div><h2>${title}</h2><p>${line}</p>
+      <div class="ledger"><span>Days open</span><b>${s.day}</b></div>
+      <div class="ledger"><span>Customers served</span><b>${s.totals.customers.toLocaleString("en-PH")}</b></div>
+      <div class="ledger"><span>Golden Spoons</span><b>${s.spoons}</b></div>
+      <div class="ledger"><span>Branches</span><b>${s.franchises.length}</b></div>
+      <p class="hint">Every big chef has closed a place or two. Try again?</p></div>`, [
+      { label: "Open a new stall", onChoose: () => this.hud.dialog.newGame((brand) => this.begin(brand), false) },
+    ]);
   }
 
   private showSummary(day: DayResult, next: () => void): void {
@@ -223,6 +242,7 @@ export class GameController {
     this.lastFrame = now;
     const s = this.state;
     const running = !!s && !!this.today && !this.dialogOpen;
+    if (!s) { this.scene.frame(now, 0, 0); this.map?.frame(now); requestAnimationFrame((t) => this.frame(t)); return; }
     const gameDt = running && s ? realDt * s.speed : 0;
     if (running) {
       this.dayClock += gameDt;
