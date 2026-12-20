@@ -11,7 +11,15 @@ A simple restaurant game. Start with a street stall, two plastic tables and one 
 - **Business days** last 20 seconds. Each ends with a short summary and one tip, which you can turn off.
 - **Growing places:** Street stall → Carinderia → Restaurant → Big restaurant. Each move gives room for more tables and stoves and unlocks dishes and decor.
 
-Act 1 (stall to restaurant) is in. Next come two trophy tracks you can chase together: **Golden Spoons** for your flagship (a made-up guide, not Michelin) and **Franchise** across an accurate 3D map of the Philippines.
+### After Act 1: two trophy tracks, played together
+
+- **Golden Spoons** (the made-up *Gintong Kutsara* guide, not Michelin): fill the Taste, Service and Ambience bars past each spoon's line, reach the star target, then invite the secret inspector. They come to eat the next day, in a trench coat, and you get the verdict that night. Three spoons win the track. The Ribeye Steak only appears after the second.
+- **Franchise:** an accurate 3D map of the Philippines with real Natural Earth coastlines (86 islands), the Cordillera and Sierra Madre ranges, Mayon, Apo, Kanlaon and Pinatubo, Laguna de Bay, Taal and Lanao, plus cities filled with buildings sized by population. Tap a city to open a branch. Branches send money home every day; opening fast makes them slip, and training lifts them. Luzon first, Visayas at 4 branches, Mindanao at 9. All 21 cities win the track.
+- **Both:** if branch happiness falls below 3.5 stars, the inspector hears about it. Win both tracks to become the **Pambansang Kainan**.
+
+### Feel
+
+A guided "Tap!" pointer for goals you finish by buying something, confetti for big moments, and synthesized sounds with a mute button: coins, purchases, goals, the inspector's drumroll and a fanfare.
 
 ## Quick start
 
@@ -21,6 +29,7 @@ npm run dev        # http://localhost:5173
 npm test           # unit tests, including a bot that plays through Act 1
 npm run test:e2e   # browser tests (run `npx playwright install chromium` once)
 npm run build      # typecheck + production build into dist/
+npm run geo        # regenerate the Philippines coastline JSON from world-atlas
 ```
 
 Controls: drag to turn the camera, pinch or scroll to zoom.
@@ -33,27 +42,33 @@ src/
 ├── app/game-controller.ts           # owns state and the business day; wires rules ↔ 3D ↔ HUD
 ├── config/constants.ts              # day length, crowd caps, save key
 ├── features/
-│   ├── game-data/                   # dishes (+ cities and island outlines for the coming map)
+│   ├── game-data/                   # dishes, 21 cities, landmarks
+│   │   └── generated/philippines.json # real coastlines (npm run geo)
 │   ├── restaurant/                  # the rules, no DOM
 │   │   ├── state/                   # GameState v3, createGame, Zod save schema
-│   │   └── domain/                  # stages, decor, capacity & mood, day planning, shop, problems, goals
+│   │   └── domain/                  # stages, decor, capacity & mood, day planning, shop, problems, goals,
+│   │                                #   spoons (bars, inspector), franchise (costs, royalties, regions)
 │   ├── restaurant-view/             # three.js main screen
 │   │   ├── domain/layout.ts         # where tables, stoves, decor and the queue go per stage (testable)
 │   │   ├── models/                  # procedural low-poly people, furniture, kitchen, stall, decor
 │   │   └── scene/                   # RestaurantScene + CustomerFlow (walk in, sit, eat, pay, leave)
-│   └── hud/                         # paper-notebook overlay: top cards, Shop sheet, summary, toasts
-├── lib/                             # seedable rng, number formatting, safe storage
+│   ├── map-view/                    # three.js Philippines: islands, landmarks, roads, fields, palms, cities, branches
+│   │   └── domain/geo.ts            # projection, point-on-land, road network (testable)
+│   └── hud/                         # paper-notebook overlay: top cards, sheets (Shop, Spoons, Franchise, City),
+│                                    #   summary and reveal cards, guided pointer, confetti
+├── lib/                             # seedable rng, number formatting, safe storage, synthesized sound
 ├── styles/hud.css
 └── __tests__/unit/                  # Vitest, mirrors src/
-e2e/                                 # Playwright journeys
+scripts/build-ph-geo.mjs             # Natural Earth → simplified coastline JSON
+e2e/                                 # Playwright journeys (+ a late-game save fixture)
 ```
 
 ### Design notes
 
 - **One day = plan, play, close.** `planDay` is pure: it works out the day from the restaurant at opening time. The 3D crowd acts it out, and each diner pays as they leave. `closeDay` books the rest without double-counting.
 - **The rules decide, the UI asks.** Every purchase goes through `buy()`, which returns `{ ok } | { ok: false, reason }` so the HUD can say why something can't be bought.
-- **Balance is tested.** `playthrough.ts` is a bot that plays like a sensible new player. The test checks it finishes Act 1 in 25–90 days without going broke, on several seeds. Retune numbers there first.
-- **Saves are validated** with Zod before loading. Older saves start a fresh game.
+- **Balance is tested.** `playthrough.ts` is a bot that plays like a sensible player. The tests check it finishes Act 1 in 25–90 days and wins both trophy tracks within 330 days without going broke, on several seeds. It currently lands at about day 45 for Act 1, about day 145 for three spoons and about day 265 for all 21 cities. Retune numbers there first.
+- **Saves are validated** with Zod before loading. Act 1 saves (v3) upgrade to v4 with the tracks switched off; older saves start fresh.
 - **All player text is escaped** before it joins HTML, and every `data-*` value is checked before it reaches a command.
 
 ## Adding content

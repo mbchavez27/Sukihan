@@ -53,8 +53,8 @@ export function layoutFor(stage: 0 | 1 | 2 | 3): Layout {
     width, depth, walls: size.walls, tableKind: size.kind, tableSlots, stoveSlots,
     pass: { x: 0.6, z: back + KITCHEN_DEPTH - 0.2 },
     door,
-    streetLeft: { x: -width / 2 - 3, z: front + 1.3 },
-    streetRight: { x: width / 2 + 3, z: front + 1.3 },
+    streetLeft: { x: -width / 2 - 1.5, z: front + 1.3 },
+    streetRight: { x: width / 2 + 1.5, z: front + 1.3 },
     queue: Array.from({ length: 10 }, (_, i): Spot => ({ x: door.x + 0.2 - i * 0.55, z: front + 0.75 })),
     decor: {
       plants: { x: -width / 2 + 0.45, z: front - 0.45 },

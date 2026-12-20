@@ -26,7 +26,7 @@ const wrap = (el: HTMLElement): HTMLElement => { const w = document.createElemen
 
 export interface RestaurantSceneHandlers {
   /** A customer just paid. Called during `frame`. */
-  readonly onPaid: (amount: number) => void;
+  readonly onPaid: (amount: number, inspector: boolean) => void;
 }
 
 /**
@@ -64,6 +64,7 @@ export class RestaurantScene {
   private flight?: { fromT: THREE.Vector3; toT: THREE.Vector3; fromP: THREE.Vector3; toP: THREE.Vector3; t: number };
   private lastMs = 0;
   private clock = 0;
+  private active = true;
 
   constructor(container: HTMLElement, rng: Rng, private readonly handlers: RestaurantSceneHandlers) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
@@ -143,6 +144,14 @@ export class RestaurantScene {
     if (el) this.bubbleAnchor.add(new CSS2DObject(wrap(el)));
   }
 
+  /** Hides the restaurant while the map is shown; customers keep moving but nothing is drawn. */
+  setActive(active: boolean): void {
+    this.active = active;
+    this.renderer.domElement.hidden = !active;
+    this.labels.domElement.hidden = !active;
+    if (active) this.resize();
+  }
+
   /** `gameDt` is game seconds since the last frame (0 while paused). `dayProgress` tints the light. */
   frame(timeMs: number, gameDt: number, dayProgress: number): void {
     const dt = Math.min(0.1, (timeMs - (this.lastMs || timeMs)) / 1000);
@@ -150,12 +159,13 @@ export class RestaurantScene {
     this.clock += gameDt;
     const payments: Payment[] = [];
     this.flow.update(gameDt, payments);
-    for (const p of payments) { this.popMoney(p); this.handlers.onPaid(p.amount); }
+    for (const p of payments) { this.popMoney(p); this.handlers.onPaid(p.amount, p.inspector); }
     this.animateStaff(this.clock);
     this.animateSteam(timeMs / 1000);
     this.dirt.forEach((d, i) => { d.visible = i < Math.round(Math.max(0, 0.85 - this.cleanliness) * DIRT_SPOTS * 1.3); });
     if (this.fish) this.fish.position.x = Math.sin(timeMs / 1500) * 0.25;
     this.updateLight(dayProgress);
+    if (!this.active) return;
     this.updateFlight(dt);
     this.controls.update();
     this.renderer.render(this.scene, this.camera);
@@ -343,8 +353,8 @@ export class RestaurantScene {
 
   private popMoney(p: Payment): void {
     const el = document.createElement("div");
-    el.className = `money-pop${p.happy ? " happy" : ""}`;
-    el.textContent = `+${peso(p.amount)}`;
+    el.className = `money-pop${p.happy ? " happy" : ""}${p.inspector ? " inspector" : ""}`;
+    el.textContent = p.inspector ? `The inspector is writing notes…` : `+${peso(p.amount)}`;
     const obj = new CSS2DObject(wrap(el));
     obj.position.copy(p.at).setY(1.7);
     this.scene.add(obj);

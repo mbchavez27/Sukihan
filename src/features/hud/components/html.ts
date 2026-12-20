@@ -43,6 +43,11 @@ const ICONS = {
   play: '<path d="M8 5v14l11-7z"/>',
   pause: '<path d="M8 5v14M16 5v14"/>',
   fast: '<path d="M4 5v14l8-7zM12 5v14l8-7z"/>',
+  spoon: '<ellipse cx="12" cy="6.5" rx="3.5" ry="4.5"/><path d="M12 11v10"/>',
+  map: '<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/>',
+  home: '<path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10M10 20v-6h4v6"/>',
+  sound: '<path d="M4 10v4h4l5 4V6L8 10H4z"/><path d="M16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"/>',
+  muted: '<path d="M4 10v4h4l5 4V6L8 10H4z"/><path d="M17 9l5 6M22 9l-5 6"/>',
 } as const;
 export type IconName = keyof typeof ICONS;
 

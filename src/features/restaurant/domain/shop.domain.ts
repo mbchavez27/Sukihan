@@ -9,7 +9,7 @@ export const SHOP_TABS = ["tables", "kitchen", "staff", "menu", "decor"] as cons
 export type ShopTab = (typeof SHOP_TABS)[number];
 export const isShopTab = (v: string): v is ShopTab => (SHOP_TABS as ReadonlyArray<string>).includes(v);
 
-export type ItemKey = "table" | "space" | "stove" | "gear" | "server" | "cleaner" | "chef" | `dish:${DishId}` | `decor:${DecorId}`;
+export type ItemKey = "table" | "space" | "stove" | "gear" | "premium" | "server" | "cleaner" | "chef" | "sommelier" | `dish:${DishId}` | `decor:${DecorId}`;
 
 export type ItemStatus = "available" | "owned" | "maxed" | "locked";
 
@@ -39,6 +39,8 @@ const GEAR = [
   { name: "Pro kitchen set", price: 40_000 },
 ] as const;
 const HEAD_CHEF_PRICE = 20_000;
+const PREMIUM_PRICE = 30_000;
+const SOMMELIER_PRICE = 25_000;
 const SERVER_PRICE = 4000;
 const CLEANER_PRICE = 3000;
 
@@ -70,6 +72,8 @@ function kitchenItems(s: GameState): ShopItem[] {
     gear
       ? { key: "gear", tab: "kitchen", name: gear.name, effect: "Tastier food, and the kitchen works 15% faster", price: gear.price, dailyCost: 0, status: "available", count: `Lv ${s.gearLevel} / ${GEAR.length}` }
       : { key: "gear", tab: "kitchen", name: "Kitchen fully equipped", effect: "Best gear in the business.", price: 0, dailyCost: 0, status: "owned" },
+    { key: "premium", tab: "kitchen", name: "Premium ingredients", effect: "Much tastier food. Each plate costs 25% more to make", price: PREMIUM_PRICE, dailyCost: 0,
+      status: s.premiumIngredients ? "owned" : s.stage < 2 ? "locked" : "available", lockedReason: s.stage < 2 ? needsStage(2) : undefined },
   ];
 }
 
@@ -81,15 +85,21 @@ function staffItems(s: GameState): ShopItem[] {
       status: s.cleaners >= maxCleaners(s) ? "maxed" : "available", count: `${s.cleaners} / ${maxCleaners(s)}`, canLetGo: s.cleaners > 0 },
     { key: "chef", tab: "staff", name: "Hire a head chef", effect: "Much tastier food", price: HEAD_CHEF_PRICE, dailyCost: WAGES.headChef,
       status: s.headChef ? "owned" : s.stage < 1 ? "locked" : "available", lockedReason: s.stage < 1 ? needsStage(1) : undefined },
+    { key: "sommelier", tab: "staff", name: "Hire a sommelier", effect: "Fancy drinks advice. Better service", price: SOMMELIER_PRICE, dailyCost: WAGES.sommelier,
+      status: s.sommelier ? "owned" : s.stage < 2 ? "locked" : "available", lockedReason: s.stage < 2 ? needsStage(2) : undefined },
   ];
 }
 
 function menuItems(s: GameState): ShopItem[] {
-  return DISHES.filter((d) => !d.spoonOnly).map((d): ShopItem => {
+  return DISHES.map((d): ShopItem => {
     const owned = s.dishes.includes(d.id);
+    // The signature steak is a Golden Spoon reward: it appears after the second spoon.
+    const spoonLocked = !!d.spoonOnly && s.spoons < 2;
+    const stageLocked = s.stage < d.minStage;
     return { key: `dish:${d.id}`, tab: "menu", name: d.name, effect: owned ? `On the menu · ${peso(d.price)} a plate` : `+${d.fame} fame · sells for ${peso(d.price)}`,
-      price: d.recipeCost, dailyCost: 0, status: owned ? "owned" : s.stage < d.minStage ? "locked" : "available", lockedReason: s.stage < d.minStage ? needsStage(d.minStage as StageLevel) : undefined };
-  });
+      price: d.recipeCost, dailyCost: 0, status: owned ? "owned" : spoonLocked || stageLocked ? "locked" : "available",
+      lockedReason: spoonLocked ? "Needs 2 Golden Spoons" : stageLocked ? needsStage(d.minStage as StageLevel) : undefined };
+  }).filter((i) => !(i.key === "dish:steak" && s.spoons < 1));
 }
 
 function decorItems(s: GameState): ShopItem[] {
@@ -113,7 +123,7 @@ export const findItem = (s: GameState, key: ItemKey): ShopItem | undefined =>
   SHOP_TABS.flatMap((t) => shopItems(s, t)).find((i) => i.key === key);
 
 export function isItemKey(v: string): v is ItemKey {
-  if (["table", "space", "stove", "gear", "server", "cleaner", "chef"].includes(v)) return true;
+  if (["table", "space", "stove", "gear", "premium", "server", "cleaner", "chef", "sommelier"].includes(v)) return true;
   const [kind, id] = v.split(":");
   return (kind === "dish" && !!id && isDishId(id)) || (kind === "decor" && !!id && isDecorId(id));
 }
@@ -138,6 +148,8 @@ function apply(s: GameState, key: ItemKey): void {
     case "server": s.servers += 1; return;
     case "cleaner": s.cleaners += 1; return;
     case "chef": s.headChef = true; addNews(s, "A head chef joined your kitchen.", "good"); return;
+    case "premium": s.premiumIngredients = true; return;
+    case "sommelier": s.sommelier = true; addNews(s, "A sommelier joined your team. Fancy!", "good"); return;
   }
   const [kind, id] = key.split(":");
   if (kind === "dish" && id && isDishId(id)) {

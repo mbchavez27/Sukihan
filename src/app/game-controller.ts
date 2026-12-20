@@ -1,23 +1,36 @@
 import { DAY_SECONDS, HUD_REFRESH_MS, MAX_VISIBLE_DINERS, MAX_VISIBLE_WALKOUTS, SAVE_KEY } from "@/config/constants";
-import { Hud, summaryCard } from "@/features/hud";
+import type { CityId } from "@/features/game-data";
+import { Hud, inspectionCard, summaryCard, type View } from "@/features/hud";
+import { MapScene } from "@/features/map-view";
 import {
-  actOneComplete, addNews, claimGoals, closeDay, createGame, parseSave, planDay, topProblem,
+  ALL_CITIES, actOneComplete, addNews, claimGoals, claimTrophies, closeDay, createGame, franchiseUnlocked, parseSave, planDay, topProblem,
   type CommandResult, type DayResult, type GameState, type Speed,
 } from "@/features/restaurant";
 import { RestaurantScene, type CrowdPlan } from "@/features/restaurant-view";
 import { mathRng, type Rng } from "@/lib/rng";
+import { Sound } from "@/lib/sound";
 import { readJson, writeJson } from "@/lib/storage";
 
 const HOW_TO_PLAY = `<h2>How to play</h2>
   <p><b>Customers come, eat and pay.</b> Watch them walk in.</p>
   <p><b>Tap Shop</b> to buy tables, stoves, staff, dishes and decor.</p>
   <p><b>Follow the goal</b> at the top. If something's wrong, a bubble pops up over your place. Tap it to fix it.</p>`;
+const TRACKS_OPEN = `<h2>Two trophy tracks are open!</h2>
+  <p><b>Golden Spoons:</b> make this the best restaurant in the country. Tap <b>Spoons</b> to see what the inspector wants.</p>
+  <p><b>Franchise:</b> tap <b>Map</b> and open branches across the Philippines. They send money home every day.</p>
+  <p>Do both to become the <b>Pambansang Kainan</b>.</p>`;
 
-/** Owns the game state and the business day, and connects the rules, the 3D restaurant and the HUD. */
+/** Marks that the "two tracks are open" card was shown. */
+const TRACKS_SEEN = "tracks-open-seen";
+
+/** Owns the game state and the business day, and connects the rules, the two 3D scenes and the HUD. */
 export class GameController {
   private state?: GameState;
   private readonly scene: RestaurantScene;
+  private map?: MapScene;
   private readonly hud: Hud;
+  private readonly sound: Sound;
+  private readonly worldRoot: HTMLElement;
   private today?: DayResult;
   private dayClock = 0;
   private paidToday = 0;
@@ -27,11 +40,16 @@ export class GameController {
   private hudDirty = true;
 
   constructor(worldRoot: HTMLElement, hudRoot: HTMLElement, private readonly rng: Rng = mathRng) {
-    this.scene = new RestaurantScene(worldRoot, rng, { onPaid: (amount) => this.onPaid(amount) });
+    this.worldRoot = worldRoot;
+    this.sound = new Sound(false);
+    this.scene = new RestaurantScene(worldRoot, rng, { onPaid: (amount, inspector) => this.onPaid(amount, inspector) });
     this.hud = new Hud(hudRoot, {
       state: () => this.state,
       run: (cmd) => this.run(cmd),
       setSpeed: (speed) => this.setSpeed(speed),
+      setView: (view) => this.setView(view),
+      focusCity: (id) => this.map?.focusCity(id),
+      setMuted: (muted) => { if (this.state) this.state.muted = muted; this.sound.setMuted(muted); this.hud.render(true, this.paidToday); },
       requestNewGame: () => this.confirmNewGame(),
       onDialogChange: (open) => { this.dialogOpen = open; },
     });
@@ -55,7 +73,8 @@ export class GameController {
 
   private load(s: GameState, fresh: boolean): void {
     this.state = s;
-    this.claimGoals(s);
+    this.sound.setMuted(s.muted);
+    this.claimGoals(s, false);
     this.scene.sync(s);
     this.hud.setProblem(topProblem(s, s.history.at(-1)));
     this.hud.render(true);
@@ -65,10 +84,27 @@ export class GameController {
   }
 
   private confirmNewGame(): void {
-    this.hud.dialog.choose("Start over?", "This closes your restaurant for good and starts a new stall.", [
+    this.hud.dialog.choose("Start over?", "This closes your restaurant and all branches for good, and starts a new stall.", [
       { label: "Yes, start over", onChoose: () => this.hud.dialog.newGame((brand) => this.begin(brand), true) },
       { label: "Keep playing", onChoose: () => {} },
     ]);
+  }
+
+  private setView(view: View): void {
+    if (view === "map" && !this.map) this.map = new MapScene(this.worldRoot, { onSelectCity: (id) => this.selectCity(id) });
+    this.scene.setActive(view === "restaurant");
+    this.map?.setActive(view === "map");
+    this.syncMap();
+  }
+
+  private selectCity(id: CityId | undefined): void {
+    this.hud.selectCity(id);
+    if (id) { this.map?.focusCity(id); this.sound.play("tap"); }
+    this.syncMap();
+  }
+
+  private syncMap(): void {
+    if (this.state && this.map) this.map.sync(this.state, this.hud.selectedCity);
   }
 
   /** Plans a new business day and sends the crowd in. */
@@ -86,7 +122,9 @@ export class GameController {
       billEach: visible ? day.revenue / visible : 0,
       happyChance: Math.min(0.95, Math.max(0.1, (day.ratingAfter - 1.5) / 3)),
       dayLength: DAY_SECONDS,
+      inspector: day.inspection ? { pleased: day.inspection.passed } : undefined,
     };
+    if (day.inspection) this.hud.toast("A mysterious guest in a trench coat just walked in…", "good");
     this.scene.startDay(crowd, Math.min(1, day.served / 60));
     this.hudDirty = true;
   }
@@ -94,50 +132,84 @@ export class GameController {
   private closeDayAndReport(): void {
     const s = this.state, day = this.today;
     if (!s || !day) return;
-    this.onPaid(this.scene.closeUp());
+    this.onPaid(this.scene.closeUp(), false);
+    const actOneBefore = actOneComplete(s);
     closeDay(s, day, this.paidToday);
     this.today = undefined;
-    const finishedBefore = actOneComplete(s);
-    this.claimGoals(s);
+    this.claimGoals(s, true);
     const problem = topProblem(s, day);
     this.hud.setProblem(problem);
     this.scene.sync(s);
+    this.syncMap();
     this.hud.render(true);
     this.save();
-    if (!finishedBefore && actOneComplete(s)) {
-      this.hud.dialog.card(`<h2>Act 1 complete!</h2><p>${s.brand} went from a street stall to a real restaurant in ${s.day} days.</p><p>Next update: chase <b>Golden Spoons</b> and <b>franchise</b> across the Philippines. Keep playing until then.</p>`, [{ label: "Keep cooking", onChoose: () => this.openDay() }]);
-    } else if (s.skipSummaries) {
-      this.openDay();
-    } else {
-      this.hud.dialog.card(summaryCard(day, problem) + `<label class="skip"><input type="checkbox" id="skip-summaries"> Skip these from now on</label>`, [
-        { label: "Open tomorrow", onChoose: () => this.openDay() },
-        { label: "Shop first", onChoose: () => { this.openDay(); this.hud.openShop(problem?.tab ?? "tables", problem?.item); } },
-      ]);
-      const skip = document.getElementById("skip-summaries");
-      skip?.addEventListener("change", () => { if (this.state && skip instanceof HTMLInputElement) this.state.skipSummaries = skip.checked; });
+
+    // Big moments come one after another, then the usual summary.
+    const cards: Array<(next: () => void) => void> = [];
+    if (day.inspection) {
+      const i = day.inspection;
+      cards.push((next) => {
+        this.sound.play("drumroll");
+        setTimeout(() => this.sound.play(i.passed ? "fanfare" : "fail"), 1100);
+        if (i.passed) setTimeout(() => this.hud.celebrate(), 1100);
+        this.hud.dialog.card(inspectionCard(i), [{ label: i.passed ? "Sarap!" : "We'll get them next time", onChoose: next }]);
+      });
     }
+    for (const t of claimTrophies(s, ALL_CITIES)) {
+      cards.push((next) => {
+        this.sound.play("fanfare");
+        this.hud.celebrate();
+        this.hud.dialog.card(`<div class="reveal"><div class="trophy" aria-hidden="true"></div><h2>${t.title}</h2><p>${t.line}</p><p class="hint">${s.brand}, day ${s.day}.</p></div>`, [{ label: "Kain tayo!", onChoose: next }]);
+      });
+    }
+    if (franchiseUnlocked(s) && !s.trophies.includes(TRACKS_SEEN)) {
+      s.trophies = [...s.trophies, TRACKS_SEEN];
+      cards.push((next) => this.hud.dialog.card(TRACKS_OPEN, [{ label: "Let's go", onChoose: next }]));
+    }
+    if (!actOneBefore && actOneComplete(s)) {
+      cards.push((next) => { this.hud.celebrate(); this.hud.dialog.card(`<h2>Act 1 complete!</h2><p>${s.brand} went from a street stall to a real restaurant in ${s.day} days. Now chase Golden Spoons and open branches across the country.</p>`, [{ label: "Keep cooking", onChoose: next }]); });
+    }
+    if (!s.skipSummaries) cards.push((next) => this.showSummary(day, next));
+    const run = (i: number) => { const c = cards[i]; if (c) c(() => run(i + 1)); else this.openDay(); };
+    run(0);
   }
 
-  private claimGoals(s: GameState): void {
-    for (const g of claimGoals(s)) this.hud.toast(`Goal done: ${g.title}! +₱${g.reward.toLocaleString("en-PH")}`, "good");
+  private showSummary(day: DayResult, next: () => void): void {
+    const problem = topProblem(this.state ?? createGame("x"), day);
+    this.hud.dialog.card(summaryCard(day, problem) + `<label class="skip"><input type="checkbox" id="skip-summaries"> Skip these from now on</label>`, [
+      { label: "Open tomorrow", onChoose: next },
+      ...(problem?.fix.kind === "shop" ? [{ label: "Shop first", onChoose: () => { const f = problem.fix; next(); if (f.kind === "shop") this.hud.openShop(f.tab, f.item); } }] : []),
+    ]);
+    const skip = document.getElementById("skip-summaries");
+    skip?.addEventListener("change", () => { if (this.state && skip instanceof HTMLInputElement) this.state.skipSummaries = skip.checked; });
   }
 
-  private onPaid(amount: number): void {
+  private claimGoals(s: GameState, loud: boolean): void {
+    const done = claimGoals(s);
+    for (const g of done) this.hud.toast(`Goal done: ${g.title}! +₱${g.reward.toLocaleString("en-PH")}`, "good");
+    if (done.length && loud) { this.sound.play("goal"); this.hud.celebrate(); }
+  }
+
+  private onPaid(amount: number, inspector: boolean): void {
     const s = this.state;
     if (!s || amount <= 0) return;
     s.cash += amount;
     this.paidToday += amount;
+    if (!inspector) this.sound.play("coin");
     this.hud.updateCash(s.cash, this.paidToday);
   }
 
   private run(command: (s: GameState) => CommandResult | void): void {
     const s = this.state;
     if (!s) return;
+    const stageBefore = s.stage, branchesBefore = s.franchises.length;
     const result = command(s);
-    if (result && !result.ok) this.hud.toast(result.reason);
-    else if (result?.message) this.hud.toast(result.message, "good");
-    this.claimGoals(s);
+    if (result && !result.ok) { this.hud.toast(result.reason); this.sound.play("fail"); }
+    else if (result?.message) { this.hud.toast(result.message, "good"); this.sound.play("buy"); }
+    if (s.stage > stageBefore || s.franchises.length > branchesBefore) this.hud.celebrate();
+    this.claimGoals(s, true);
     this.scene.sync(s);
+    this.syncMap();
     this.hud.render(true, this.paidToday);
   }
 
@@ -164,6 +236,7 @@ export class GameController {
     const progress = Math.min(1, this.dayClock / DAY_SECONDS);
     this.hud.frame(progress);
     this.scene.frame(now, gameDt, progress);
+    this.map?.frame(now);
     requestAnimationFrame((t) => this.frame(t));
   }
 

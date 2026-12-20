@@ -11,14 +11,14 @@ describe("topProblem", () => {
     s.fame = 60;
     const p = topProblem(s, planDay(s, seededRng(1)));
     expect(p?.id).toBe("line");
-    expect(p?.item).toBe("server");
+    expect(p?.fix.kind === "shop" ? p.fix.item : undefined).toBe("server");
   });
 
   it("points at moving somewhere bigger when the stall is full", () => {
     const s = createGame("T");
     Object.assign(s, { fame: 200, tables: 3, stoves: 2, servers: 2 });
     const p = topProblem(s, planDay(s, seededRng(3)));
-    expect(p?.item).toBe("space");
+    expect(p?.fix.kind === "shop" ? p.fix.item : undefined).toBe("space");
     expect(p?.tip).toContain("Carinderia");
   });
 
@@ -27,7 +27,7 @@ describe("topProblem", () => {
     s.cleanliness = 0.2;
     s.servers = 1;
     const p = topProblem(s, planDay(s, seededRng(2)));
-    expect(p?.item).toBe("cleaner");
+    expect(p?.fix.kind === "shop" ? p.fix.item : undefined).toBe("cleaner");
   });
 });
 

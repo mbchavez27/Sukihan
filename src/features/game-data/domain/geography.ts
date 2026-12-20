@@ -1,31 +1,39 @@
-/** Simplified island outlines as [lon, lat] rings. Stylized, not survey-accurate. */
+import { z } from "zod";
+import philippines from "../generated/philippines.json";
+
+/** A point as [longitude, latitude]. */
 export type LonLat = readonly [number, number];
 
-export const ISLAND_OUTLINES: ReadonlyArray<ReadonlyArray<LonLat>> = [
-  // Luzon
-  [[120.6, 18.6], [121.2, 18.6], [122.2, 18.5], [122.3, 17.2], [122.0, 16.3], [121.6, 15.8], [121.6, 14.9], [122.0, 14.1], [122.7, 14.2], [123.3, 13.9], [123.9, 13.8], [124.2, 13.0], [123.8, 12.6], [123.3, 13.0], [122.6, 13.4], [121.8, 13.8], [121.3, 13.6], [120.7, 13.9], [120.6, 14.5], [120.0, 14.8], [119.8, 15.6], [119.9, 16.3], [120.3, 16.6], [120.4, 17.5]],
-  // Mindoro
-  [[120.4, 13.5], [121.2, 13.4], [121.5, 12.6], [121.1, 12.2], [120.6, 12.6]],
-  // Palawan
-  [[119.4, 11.4], [119.8, 11.0], [119.2, 10.0], [118.4, 9.2], [117.3, 8.4], [117.2, 8.6], [118.0, 9.6], [119.0, 10.6]],
-  // Panay
-  [[121.9, 11.9], [122.6, 11.6], [123.1, 11.2], [122.6, 10.6], [122.0, 10.5], [121.9, 11.0]],
-  // Negros
-  [[122.9, 10.9], [123.5, 10.9], [123.3, 9.3], [123.0, 9.1], [122.5, 9.8], [122.4, 10.4]],
-  // Cebu
-  [[123.9, 11.3], [124.1, 11.0], [123.4, 9.5], [123.3, 9.8], [123.7, 10.6]],
-  // Bohol
-  [[123.8, 10.1], [124.5, 10.0], [124.4, 9.6], [123.8, 9.6]],
-  // Samar
-  [[124.3, 12.5], [125.3, 12.6], [125.7, 11.6], [125.2, 11.0], [124.8, 11.3], [124.3, 12.0]],
-  // Leyte
-  [[124.3, 11.5], [125.0, 11.3], [125.2, 10.3], [124.8, 10.0], [124.4, 10.6]],
-  // Masbate
-  [[123.2, 12.4], [123.9, 12.2], [123.6, 11.9], [123.1, 12.0]],
-  // Mindanao
-  [[121.9, 6.9], [122.3, 7.2], [122.9, 7.6], [123.4, 8.0], [123.6, 8.6], [124.2, 8.2], [124.8, 8.9], [125.4, 9.0], [125.6, 9.8], [126.2, 9.2], [126.6, 7.6], [126.3, 6.5], [125.6, 6.0], [125.2, 5.6], [124.6, 6.1], [124.0, 6.6], [123.6, 7.5], [123.0, 7.3], [122.3, 6.8]],
+const ringsSchema = z.object({ rings: z.array(z.array(z.tuple([z.number(), z.number()])).min(4)).min(1) });
+
+/**
+ * Real coastlines of the Philippines (Natural Earth 1:10m, public domain), 86 islands,
+ * simplified to about 900 m. Regenerate with `npm run geo`.
+ */
+export const ISLAND_OUTLINES: ReadonlyArray<ReadonlyArray<LonLat>> = ringsSchema.parse(philippines).rings;
+
+export interface Landmark {
+  readonly name: string;
+  readonly kind: "range" | "volcano" | "lake";
+  readonly lon: number;
+  readonly lat: number;
+  /** Peak height in map units (mountains), or radius in degrees (lakes). */
+  readonly size: number;
+  /** Lakes only: east–west stretch relative to north–south. */
+  readonly stretch?: number;
+}
+
+/** Hand-placed at their real locations; ranges are a chain of peaks. */
+export const LANDMARKS: ReadonlyArray<Landmark> = [
+  ...[[120.85, 17.9, 1.6], [120.95, 17.45, 2.0], [120.98, 17.0, 2.1], [120.88, 16.6, 1.8], [120.78, 16.25, 1.4]].map(([lon, lat, size]) => ({ name: "Cordillera Central", kind: "range" as const, lon: lon ?? 0, lat: lat ?? 0, size: size ?? 1 })),
+  ...[[122.05, 17.9, 1.3], [121.95, 17.3, 1.5], [121.75, 16.6, 1.6], [121.55, 15.9, 1.4], [121.45, 15.25, 1.2], [121.5, 14.7, 1.0]].map(([lon, lat, size]) => ({ name: "Sierra Madre", kind: "range" as const, lon: lon ?? 0, lat: lat ?? 0, size: size ?? 1 })),
+  ...[[120.2, 15.6, 1.0], [120.15, 15.25, 1.0]].map(([lon, lat, size]) => ({ name: "Zambales Mountains", kind: "range" as const, lon: lon ?? 0, lat: lat ?? 0, size: size ?? 1 })),
+  ...[[121.0, 13.25, 1.3], [122.2, 11.25, 1.0], [122.1, 11.6, 0.9], [118.75, 9.85, 1.0], [117.6, 8.8, 1.0], [124.95, 8.05, 1.2], [125.15, 7.7, 1.3], [124.6, 8.35, 1.0], [126.1, 8.2, 1.0], [125.0, 11.1, 0.8]].map(([lon, lat, size]) => ({ name: "Highlands", kind: "range" as const, lon: lon ?? 0, lat: lat ?? 0, size: size ?? 1 })),
+  { name: "Mount Pinatubo", kind: "volcano", lon: 120.35, lat: 15.14, size: 1.3 },
+  { name: "Mayon Volcano", kind: "volcano", lon: 123.685, lat: 13.257, size: 2.0 },
+  { name: "Kanlaon Volcano", kind: "volcano", lon: 123.13, lat: 10.41, size: 1.7 },
+  { name: "Mount Apo", kind: "volcano", lon: 125.27, lat: 6.99, size: 2.3 },
+  { name: "Taal Lake", kind: "lake", lon: 120.995, lat: 14.0, size: 0.12, stretch: 1.1 },
+  { name: "Laguna de Bay", kind: "lake", lon: 121.25, lat: 14.36, size: 0.17, stretch: 1.5 },
+  { name: "Lake Lanao", kind: "lake", lon: 124.25, lat: 7.88, size: 0.12, stretch: 1.3 },
 ];
-
-export const GROUP_LABEL_POSITIONS = { Luzon: [123.4, 17.6], Visayas: [125.9, 12.9], Mindanao: [119.2, 6.4] } as const;
-
-export const TYPHOON_NAMES = ["Amang", "Betty", "Chedeng", "Dodong", "Egay", "Falcon", "Goring", "Hanna", "Ineng", "Jenny", "Kabayan", "Liwayway", "Marilyn", "Nimfa", "Onyok", "Perla"] as const;

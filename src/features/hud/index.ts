@@ -1,2 +1,2 @@
-export { Hud, type HudHost } from "./hud";
-export { summaryCard } from "./panels";
+export { Hud, type HudHost, type View } from "./hud";
+export { inspectionCard, summaryCard } from "./panels";

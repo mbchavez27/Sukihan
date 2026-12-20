@@ -1,50 +1,64 @@
+import { isCityId, type CityId } from "@/features/game-data";
 import {
-  buy, currentGoal, isItemKey, isShopTab, letGo, stageOf,
-  type CommandResult, type GameState, type ItemKey, type NewsItem, type Problem, type ShopTab, type Speed,
+  ALL_CITIES, MAX_SPOONS, bookInspector, buy, currentGoal, franchiseUnlocked, isItemKey, isShopTab, letGo, openFranchise, spoonCheck, stageOf,
+  trainFranchisees, type CommandResult, type GameState, type ItemKey, type NewsItem, type Problem, type ShopTab, type Speed,
 } from "@/features/restaurant";
 import { peso, signedPeso } from "@/lib/format";
 import { Dialog } from "./components/dialog";
+import { confetti } from "./components/confetti";
 import { esc, icon, stars } from "./components/html";
-import { goalsPanel, newsPanel, shopPanel } from "./panels";
+import { coachTarget } from "./domain/coach";
+import { cityPanel, franchisePanel, goalsPanel, newsPanel, shopPanel, spoonsPanel } from "./panels";
 
 type Command = (s: GameState) => CommandResult | void;
+export type View = "restaurant" | "map";
 
 export interface HudHost {
   readonly state: () => GameState | undefined;
-  /** Runs a player command against the game, then refreshes the HUD and the restaurant. */
+  /** Runs a player command against the game, then refreshes the HUD and the 3D scenes. */
   readonly run: (command: Command) => void;
   readonly setSpeed: (speed: Speed) => void;
+  readonly setView: (view: View) => void;
+  readonly focusCity: (id: CityId) => void;
+  readonly setMuted: (muted: boolean) => void;
   readonly requestNewGame: () => void;
   readonly onDialogChange: (open: boolean) => void;
 }
 
-/** Exactly one sheet is open at a time; the shop remembers its tab and what to highlight. */
+/** Exactly one sheet is open at a time. */
 type Sheet =
   | { readonly kind: "none" }
   | { readonly kind: "shop"; readonly tab: ShopTab; readonly highlight?: ItemKey }
   | { readonly kind: "goals" }
-  | { readonly kind: "news" };
+  | { readonly kind: "news" }
+  | { readonly kind: "spoons" }
+  | { readonly kind: "franchise" }
+  | { readonly kind: "city"; readonly city: CityId };
 
 const SPEED_BUTTONS: ReadonlyArray<readonly [Speed, "pause" | "play" | "fast", string]> = [[0, "pause", "Pause"], [1, "play", "Play"], [3, "fast", "Fast"]];
 
-/** The simple paper HUD: three numbers, a goal, a Shop button and the day clock. */
+/** The simple paper HUD: three numbers, a goal, a Shop button, the day clock, and the two trophy tracks. */
 export class Hud {
   readonly dialog: Dialog;
   readonly bubble: HTMLButtonElement;
   private sheet: Sheet = { kind: "none" };
+  private view: View = "restaurant";
   private problem?: Problem;
   private interacting = false;
   private lastNews?: NewsItem;
-  private readonly el: Record<"brand" | "stars" | "place" | "goal" | "fame" | "cash" | "today" | "clock" | "speeds" | "panel" | "toasts" | "chika", HTMLElement>;
+  private readonly root: HTMLElement;
+  private readonly el: Record<"brand" | "stars" | "place" | "goal" | "fame" | "cash" | "today" | "clock" | "speeds" | "panel" | "toasts" | "chika" | "actions" | "mute", HTMLElement>;
 
   constructor(root: HTMLElement, private readonly host: HudHost) {
+    this.root = root;
     root.innerHTML = skeleton();
     const q = (sel: string) => { const n = root.querySelector<HTMLElement>(sel); if (!n) throw new Error(`HUD element missing: ${sel}`); return n; };
-    this.el = { brand: q("#hud-brand"), stars: q("#hud-stars"), place: q("#hud-place"), goal: q("#hud-goal"), fame: q("#hud-fame"), cash: q("#hud-cash"), today: q("#hud-today"), clock: q("#hud-clock-arc"), speeds: q("#hud-speeds"), panel: q("#hud-panel"), toasts: q("#hud-toasts"), chika: q("#hud-chika") };
+    this.el = { brand: q("#hud-brand"), stars: q("#hud-stars"), place: q("#hud-place"), goal: q("#hud-goal"), fame: q("#hud-fame"), cash: q("#hud-cash"), today: q("#hud-today"), clock: q("#hud-clock-arc"), speeds: q("#hud-speeds"), panel: q("#hud-panel"), toasts: q("#hud-toasts"), chika: q("#hud-chika"), actions: q("#hud-actions"), mute: q("#hud-mute") };
     this.dialog = new Dialog(root, (open) => host.onDialogChange(open));
     this.bubble = document.createElement("button");
     this.bubble.className = "problem-bubble";
-    this.bubble.addEventListener("click", () => { if (this.problem) this.openShop(this.problem.tab, this.problem.item); });
+    this.bubble.hidden = true;
+    this.bubble.addEventListener("click", () => { if (this.problem) this.followFix(this.problem); });
     root.addEventListener("click", (e) => this.handleClick(e));
     this.el.panel.addEventListener("pointerdown", () => { this.interacting = true; });
     addEventListener("pointerup", () => { this.interacting = false; });
@@ -52,17 +66,29 @@ export class Hud {
     addEventListener("keydown", (e) => { if (e.key === "Escape" && !this.dialog.isOpen) this.setSheet({ kind: "none" }); });
   }
 
-  /** The problem to show in the bubble above the restaurant, or none. */
+  get currentView(): View { return this.view; }
+  get selectedCity(): CityId | undefined { return this.sheet.kind === "city" ? this.sheet.city : undefined; }
+
+  /** The problem (or good news) to show in the bubble above the restaurant, or none. */
   setProblem(p: Problem | undefined): void {
     this.problem = p;
-    this.bubble.hidden = !p;
-    if (p) this.bubble.innerHTML = `<b>${esc(p.title)}</b><span>${esc(p.tip)}</span><em>Tap to fix</em>`;
+    this.bubble.hidden = !p || this.view !== "restaurant";
+    this.bubble.classList.toggle("good", !!p?.good);
+    if (p) this.bubble.innerHTML = `<b>${esc(p.title)}</b><span>${esc(p.tip)}</span><em>${p.good ? "Tap to open" : "Tap to fix"}</em>`;
   }
 
   openShop(tab: ShopTab, highlight?: ItemKey): void {
+    this.showView("restaurant");
     this.setSheet({ kind: "shop", tab, highlight });
     if (highlight) requestAnimationFrame(() => this.el.panel.querySelector(`#item-${highlight.replace(":", "-")}`)?.scrollIntoView({ block: "center", behavior: "smooth" }));
   }
+
+  /** Map taps land here: open that city's card, or the franchise overview when tapping empty sea. */
+  selectCity(id: CityId | undefined): void {
+    this.setSheet(id ? { kind: "city", city: id } : { kind: "franchise" });
+  }
+
+  celebrate(): void { confetti(this.root); }
 
   toast(text: string, tone: "bad" | "good" = "bad"): void {
     const t = document.createElement("div");
@@ -81,11 +107,13 @@ export class Hud {
     this.el.stars.innerHTML = `${stars(s.rating)} <b>${s.rating.toFixed(1)}</b>`;
     this.el.place.textContent = `${stageOf(s.stage).name} · Day ${s.day + 1}`;
     this.el.fame.textContent = String(Math.round(s.fame));
-    this.el.cash.textContent = peso(s.cash);
+    this.updateCash(s.cash, todayEarned);
     this.el.cash.classList.toggle("bad", s.cash < 0);
-    this.el.today.textContent = `${signedPeso(todayEarned)} today`;
+    this.el.mute.setAttribute("aria-pressed", String(s.muted));
+    this.el.mute.innerHTML = icon(s.muted ? "muted" : "sound");
     this.renderGoal(s);
     this.renderChika(s);
+    this.renderActions(s);
     this.el.speeds.querySelectorAll<HTMLButtonElement>("[data-speed]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.speed === String(s.speed))));
     if (force || !this.interacting) this.renderSheet(s);
   }
@@ -95,21 +123,41 @@ export class Hud {
     this.el.clock.style.strokeDashoffset = String(100 - dayProgress * 100);
   }
 
-  /** Fast path for money arriving during the day, without rebuilding anything else. */
+  /** Fast path for money arriving during the day. */
   updateCash(cash: number, todayEarned: number): void {
     this.el.cash.textContent = peso(cash);
     this.el.today.textContent = `${signedPeso(todayEarned)} today`;
   }
 
+  private followFix(p: Problem): void {
+    switch (p.fix.kind) {
+      case "shop": return this.openShop(p.fix.tab, p.fix.item);
+      case "map": this.showView("map"); return this.setSheet({ kind: "franchise" });
+      case "spoons": return this.setSheet({ kind: "spoons" });
+    }
+  }
+
+  private showView(view: View): void {
+    if (view === this.view) return;
+    this.view = view;
+    this.root.classList.toggle("map-view", view === "map");
+    this.bubble.hidden = !this.problem || view !== "restaurant";
+    this.host.setView(view);
+  }
+
   private renderGoal(s: GameState): void {
     const g = currentGoal(s);
-    if (!g) {
-      this.el.goal.innerHTML = `<span class="goal-label">Act 1 complete!</span><b>Golden Spoons & Franchise are coming next</b>`;
+    if (g) {
+      const [cur, target] = g.progress(s);
+      const f = Math.max(0, Math.min(1, cur / target));
+      this.el.goal.innerHTML = `<span class="goal-label">Goal</span><b>${esc(g.title)}</b><span class="goal-fill"><i style="width:${Math.round(f * 100)}%"></i></span><span class="goal-reward">+${peso(g.reward)}</span>`;
       return;
     }
-    const [cur, target] = g.progress(s);
-    const f = Math.max(0, Math.min(1, cur / target));
-    this.el.goal.innerHTML = `<span class="goal-label">Goal</span><b>${esc(g.title)}</b><span class="goal-fill"><i style="width:${Math.round(f * 100)}%"></i></span><span class="goal-reward">+${peso(g.reward)}</span>`;
+    const check = spoonCheck(s);
+    const hint = s.spoons < MAX_SPOONS && check.ready ? "Ready! Invite the Golden Spoon inspector" : s.spoons < MAX_SPOONS ? check.missing[0] ?? "" : s.franchises.length < ALL_CITIES ? "Open branches in every city on the Map" : "You did it all. Pambansang Kainan!";
+    this.el.goal.innerHTML = `<div class="tracks"><button class="track" data-action="sheet" data-sheet="spoons" aria-label="Golden Spoons: ${s.spoons} of ${MAX_SPOONS}"><span>Spoons</span><b>${s.spoons}/${MAX_SPOONS}</b><span class="goal-fill"><i style="width:${Math.round((s.spoons / MAX_SPOONS) * 100)}%"></i></span></button>
+      <button class="track" data-action="open-map" aria-label="Franchise: ${s.franchises.length} of ${ALL_CITIES} cities"><span>Cities</span><b>${s.franchises.length}/${ALL_CITIES}</b><span class="goal-fill"><i style="width:${Math.round((s.franchises.length / ALL_CITIES) * 100)}%"></i></span></button></div>
+      <small class="track-hint">${esc(hint)}</small>`;
   }
 
   private renderChika(s: GameState): void {
@@ -122,6 +170,21 @@ export class Hud {
     this.el.chika.classList.add("pop");
   }
 
+  /** Bottom buttons. Spoons and Map appear once the tracks open; a hand points at Shop when a goal needs a purchase. */
+  private renderActions(s: GameState): void {
+    const tracks = franchiseUnlocked(s);
+    const coach = coachTarget(s) && this.sheet.kind !== "shop" && this.view === "restaurant";
+    const pressed = (k: string) => String(this.sheet.kind === k);
+    this.el.actions.innerHTML = `
+      <button class="small-action" data-action="sheet" data-sheet="goals" aria-pressed="${pressed("goals")}">${icon("goals")}<span>Goals</span></button>
+      ${tracks ? `<button class="small-action" data-action="sheet" data-sheet="spoons" aria-pressed="${pressed("spoons")}">${icon("spoon")}<span>Spoons</span></button>` : ""}
+      <button class="shop-btn ${coach ? "coach" : ""}" data-action="sheet" data-sheet="shop" aria-pressed="${pressed("shop")}">${icon("shop")}<span>Shop</span>${coach ? '<i class="hand" aria-hidden="true">Tap!</i>' : ""}</button>
+      ${tracks ? (this.view === "map"
+        ? `<button class="small-action" data-action="back" aria-label="Back to your restaurant">${icon("home")}<span>Kainan</span></button>`
+        : `<button class="small-action ${s.franchises.length ? "" : "new"}" data-action="open-map">${icon("map")}<span>Map</span></button>`) : ""}
+      <button class="small-action" data-action="sheet" data-sheet="news" aria-pressed="${pressed("news")}">${icon("news")}<span>Chika</span></button>`;
+  }
+
   private setSheet(sheet: Sheet): void {
     this.sheet = sheet;
     this.render(true);
@@ -130,15 +193,24 @@ export class Hud {
 
   private renderSheet(s: GameState): void {
     const sh = this.sheet;
-    const html = sh.kind === "shop" ? shopPanel(s, sh.tab, sh.highlight) : sh.kind === "goals" ? goalsPanel(s) : sh.kind === "news" ? newsPanel(s) : "";
+    const coach = coachTarget(s);
+    const html = (() => {
+      switch (sh.kind) {
+        case "none": return "";
+        case "shop": return shopPanel(s, sh.tab, sh.highlight ?? (coach?.tab === sh.tab ? coach.item : undefined));
+        case "goals": return goalsPanel(s);
+        case "news": return newsPanel(s);
+        case "spoons": return spoonsPanel(s);
+        case "franchise": return franchisePanel(s);
+        case "city": return cityPanel(s, sh.city);
+      }
+    })();
     const scroll = this.el.panel.querySelector(".panel-body")?.scrollTop ?? 0;
     this.el.panel.innerHTML = html;
     this.el.panel.hidden = html === "";
     this.el.panel.querySelector(".panel-body")?.scrollTo({ top: scroll });
-    this.el.panel.closest(".hud")?.classList.toggle("sheet-open", html !== "");
-    for (const b of this.el.panel.ownerDocument.querySelectorAll<HTMLButtonElement>("[data-action=sheet]")) {
-      b.setAttribute("aria-pressed", String(sh.kind === b.dataset.sheet));
-    }
+    this.root.classList.toggle("sheet-open", html !== "");
+    if (sh.kind === "shop" && coach && coach.tab !== sh.tab) this.el.panel.querySelector(`[data-tab="${coach.tab}"]`)?.classList.add("coach-tab");
   }
 
   private handleClick(e: MouseEvent): void {
@@ -149,27 +221,22 @@ export class Hud {
       case "sheet": {
         const want = d.sheet;
         if (this.sheet.kind === want) return this.setSheet({ kind: "none" });
-        if (want === "shop") return this.openShop(this.problem?.tab ?? "tables");
-        if (want === "goals" || want === "news") return this.setSheet({ kind: want });
+        if (want === "shop") { const c = this.host.state(); const t = c && coachTarget(c); return this.openShop(this.problem?.fix.kind === "shop" ? this.problem.fix.tab : t?.tab ?? "tables"); }
+        if (want === "goals" || want === "news" || want === "spoons") { if (want === "spoons") this.showView("restaurant"); return this.setSheet({ kind: want }); }
         return;
       }
+      case "open-map": this.showView("map"); return this.setSheet({ kind: "franchise" });
+      case "back": this.showView("restaurant"); return this.setSheet({ kind: "none" });
       case "close-panel": return this.setSheet({ kind: "none" });
       case "shop-tab": { const t = d.tab; if (t && isShopTab(t)) this.setSheet({ kind: "shop", tab: t }); return; }
-      case "buy": {
-        const key = d.item;
-        if (key && isItemKey(key)) this.host.run((s) => buy(s, key));
-        return;
-      }
-      case "let-go": {
-        const role = d.role;
-        if (role === "server" || role === "cleaner") this.host.run((s) => letGo(s, role));
-        return;
-      }
-      case "speed": {
-        const sp = Number(d.speed);
-        if (sp === 0 || sp === 1 || sp === 3) this.host.setSpeed(sp);
-        return;
-      }
+      case "buy": { const key = d.item; if (key && isItemKey(key)) this.host.run((s) => buy(s, key)); return; }
+      case "let-go": { const role = d.role; if (role === "server" || role === "cleaner") this.host.run((s) => letGo(s, role)); return; }
+      case "book-inspector": return this.host.run(bookInspector);
+      case "train": return this.host.run(trainFranchisees);
+      case "franchise": { const c = d.city; if (c && isCityId(c)) this.host.run((s) => openFranchise(s, c)); return; }
+      case "city": { const c = d.city; if (c && isCityId(c)) { this.host.focusCity(c); this.setSheet({ kind: "city", city: c }); } return; }
+      case "speed": { const sp = Number(d.speed); if (sp === 0 || sp === 1 || sp === 3) this.host.setSpeed(sp); return; }
+      case "mute": { const s = this.host.state(); if (s) this.host.setMuted(!s.muted); return; }
       case "new-game": return this.host.requestNewGame();
     }
   }
@@ -188,12 +255,8 @@ function skeleton(): string {
   <div class="hud-panel" id="hud-panel" hidden></div>
   <div class="hud-bottom">
     <div class="hb-money"><b id="hud-cash"></b><small id="hud-today"></small></div>
-    <nav class="hb-actions" aria-label="Main">
-      <button class="small-action" data-action="sheet" data-sheet="goals">${icon("goals")}<span>Goals</span></button>
-      <button class="shop-btn" data-action="sheet" data-sheet="shop">${icon("shop")}<span>Shop</span></button>
-      <button class="small-action" data-action="sheet" data-sheet="news">${icon("news")}<span>Chika</span></button>
-    </nav>
+    <nav class="hb-actions" id="hud-actions" aria-label="Main"></nav>
     <div class="hb-time"><svg class="clock" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="15.9" pathLength="100" class="clock-bg"/><circle id="hud-clock-arc" cx="18" cy="18" r="15.9" pathLength="100" class="clock-arc"/></svg>
-      <div class="speeds" id="hud-speeds">${speeds}</div></div>
+      <div class="speeds" id="hud-speeds">${speeds}<button id="hud-mute" data-action="mute" aria-label="Sound on or off"></button></div></div>
   </div>`;
 }

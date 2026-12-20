@@ -1,6 +1,8 @@
 import { clamp } from "@/lib/format";
 import { between, type Rng } from "@/lib/rng";
 import { MAX_HISTORY, type DayResult, type GameState } from "../state/game-state";
+import { nextBrandHappiness, totalRoyalties } from "./franchise.domain";
+import { applyInspection, judgeInspection } from "./spoons.domain";
 import { averageBill, capacity, dailyWages, expectedDemand, maxServed, menuAverages, moodFor, moodStars, tightestLimit } from "./restaurant.domain";
 import { stageOf } from "./stages";
 
@@ -35,10 +37,12 @@ export function planDay(s: GameState, rng: Rng): DayResult {
   const ratingAfter = clamp(s.rating + (moodStars(mood) - s.rating) * RATING_STEP, 0, 5);
   const fameAfter = Math.max(MIN_FAME, s.fame * (1 - FAME_DECAY) + served * (ratingAfter - 2.5) * FAME_PER_HAPPY_CUSTOMER - (demand - served) * FAME_LOST_PER_TURNED_AWAY);
   const cleanlinessAfter = clamp(s.cleanliness - served * DIRT_PER_CUSTOMER + s.cleaners * CLEANING_PER_CLEANER + OWNER_WIPES, 0, 1);
+  const royalties = totalRoyalties(s);
   return {
     day, demand, served, lost: demand - served, limit: served < demand ? tightestLimit(cap) : "none", avgBill,
-    revenue, ingredients, wages, rent, profit: revenue - ingredients - wages - rent, mood,
+    revenue, ingredients, wages, rent, royalties, profit: revenue + royalties - ingredients - wages - rent, mood,
     ratingBefore: s.rating, ratingAfter, fameBefore: s.fame, fameAfter, cleanlinessAfter,
+    inspection: judgeInspection(s, mood, ratingAfter),
   };
 }
 
@@ -48,11 +52,13 @@ export function planDay(s: GameState, rng: Rng): DayResult {
  */
 export function closeDay(s: GameState, r: DayResult, alreadyCredited = 0): void {
   s.day = r.day;
-  s.cash += r.revenue - alreadyCredited - r.ingredients - r.wages - r.rent;
+  s.cash += r.revenue - alreadyCredited + r.royalties - r.ingredients - r.wages - r.rent;
   s.rating = r.ratingAfter;
+  s.brandHappiness = nextBrandHappiness(s, r.ratingAfter);
   s.fame = r.fameAfter;
   s.cleanliness = r.cleanlinessAfter;
   s.totals = { customers: s.totals.customers + r.served, revenue: s.totals.revenue + r.revenue };
   s.bestDayProfit = Math.max(s.bestDayProfit, r.profit);
   s.history = [...s.history, r].slice(-MAX_HISTORY);
+  applyInspection(s, r);
 }

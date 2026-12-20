@@ -20,29 +20,29 @@ export interface City {
   readonly group: IslandGroup;
 }
 
-// Metro Manila cities are nudged apart so they stay tappable on the map.
+// Real city centres, nudged a few hundred metres inland where the simplified coastline would put them at sea.
 export const CITIES: ReadonlyArray<City> = [
-  { id: "mnl", name: "Manila", lat: 14.55, lon: 120.9, population: 1850, wealth: 1.2, rentLevel: 1.6, competition: 0.8, group: "Luzon" },
-  { id: "qc", name: "Quezon City", lat: 14.78, lon: 121.25, population: 2900, wealth: 1.15, rentLevel: 1.4, competition: 0.75, group: "Luzon" },
-  { id: "mkt", name: "Makati", lat: 14.3, lon: 121.15, population: 630, wealth: 1.8, rentLevel: 2.2, competition: 0.85, group: "Luzon" },
-  { id: "ang", name: "Angeles", lat: 15.15, lon: 120.59, population: 460, wealth: 1.0, rentLevel: 1.0, competition: 0.5, group: "Luzon" },
-  { id: "bag", name: "Baguio", lat: 16.41, lon: 120.6, population: 370, wealth: 1.05, rentLevel: 1.1, competition: 0.55, group: "Luzon" },
-  { id: "dag", name: "Dagupan", lat: 16.04, lon: 120.33, population: 175, wealth: 0.9, rentLevel: 0.8, competition: 0.35, group: "Luzon" },
-  { id: "lao", name: "Laoag", lat: 18.2, lon: 120.59, population: 110, wealth: 0.85, rentLevel: 0.7, competition: 0.25, group: "Luzon" },
-  { id: "tug", name: "Tuguegarao", lat: 17.61, lon: 121.73, population: 170, wealth: 0.85, rentLevel: 0.7, competition: 0.3, group: "Luzon" },
-  { id: "bat", name: "Batangas", lat: 13.76, lon: 121.06, population: 350, wealth: 0.95, rentLevel: 0.9, competition: 0.4, group: "Luzon" },
-  { id: "nag", name: "Naga", lat: 13.62, lon: 123.19, population: 210, wealth: 0.9, rentLevel: 0.8, competition: 0.35, group: "Luzon" },
-  { id: "leg", name: "Legazpi", lat: 13.14, lon: 123.73, population: 210, wealth: 0.85, rentLevel: 0.8, competition: 0.35, group: "Luzon" },
-  { id: "pps", name: "Puerto Princesa", lat: 9.74, lon: 118.74, population: 310, wealth: 0.95, rentLevel: 1.0, competition: 0.35, group: "Luzon" },
-  { id: "ilo", name: "Iloilo", lat: 10.72, lon: 122.56, population: 460, wealth: 1.0, rentLevel: 1.0, competition: 0.5, group: "Visayas" },
-  { id: "bcd", name: "Bacolod", lat: 10.68, lon: 122.95, population: 600, wealth: 1.0, rentLevel: 1.0, competition: 0.5, group: "Visayas" },
-  { id: "ceb", name: "Cebu City", lat: 10.31, lon: 123.89, population: 960, wealth: 1.25, rentLevel: 1.4, competition: 0.7, group: "Visayas" },
-  { id: "dgt", name: "Dumaguete", lat: 9.31, lon: 123.31, population: 135, wealth: 0.9, rentLevel: 0.8, competition: 0.3, group: "Visayas" },
-  { id: "tac", name: "Tacloban", lat: 11.24, lon: 125.0, population: 250, wealth: 0.85, rentLevel: 0.8, competition: 0.35, group: "Visayas" },
-  { id: "cdo", name: "Cagayan de Oro", lat: 8.48, lon: 124.65, population: 730, wealth: 1.0, rentLevel: 1.0, competition: 0.5, group: "Mindanao" },
-  { id: "dvo", name: "Davao", lat: 7.07, lon: 125.61, population: 1780, wealth: 1.1, rentLevel: 1.1, competition: 0.6, group: "Mindanao" },
-  { id: "zam", name: "Zamboanga", lat: 6.92, lon: 122.08, population: 980, wealth: 0.85, rentLevel: 0.8, competition: 0.45, group: "Mindanao" },
-  { id: "gsc", name: "General Santos", lat: 6.11, lon: 125.17, population: 700, wealth: 0.9, rentLevel: 0.85, competition: 0.4, group: "Mindanao" },
+  { id: "mnl", name: "Manila", lat: 14.599, lon: 120.994, population: 1850, wealth: 1.2, rentLevel: 1.6, competition: 0.8, group: "Luzon" },
+  { id: "qc", name: "Quezon City", lat: 14.676, lon: 121.044, population: 2900, wealth: 1.15, rentLevel: 1.4, competition: 0.75, group: "Luzon" },
+  { id: "mkt", name: "Makati", lat: 14.555, lon: 121.024, population: 630, wealth: 1.8, rentLevel: 2.2, competition: 0.85, group: "Luzon" },
+  { id: "ang", name: "Angeles", lat: 15.145, lon: 120.588, population: 460, wealth: 1.0, rentLevel: 1.0, competition: 0.5, group: "Luzon" },
+  { id: "bag", name: "Baguio", lat: 16.402, lon: 120.596, population: 370, wealth: 1.05, rentLevel: 1.1, competition: 0.55, group: "Luzon" },
+  { id: "dag", name: "Dagupan", lat: 16.023, lon: 120.343, population: 175, wealth: 0.9, rentLevel: 0.8, competition: 0.35, group: "Luzon" },
+  { id: "lao", name: "Laoag", lat: 18.198, lon: 120.593, population: 110, wealth: 0.85, rentLevel: 0.7, competition: 0.25, group: "Luzon" },
+  { id: "tug", name: "Tuguegarao", lat: 17.613, lon: 121.729, population: 170, wealth: 0.85, rentLevel: 0.7, competition: 0.3, group: "Luzon" },
+  { id: "bat", name: "Batangas", lat: 13.766, lon: 121.068, population: 350, wealth: 0.95, rentLevel: 0.9, competition: 0.4, group: "Luzon" },
+  { id: "nag", name: "Naga", lat: 13.621, lon: 123.181, population: 210, wealth: 0.9, rentLevel: 0.8, competition: 0.35, group: "Luzon" },
+  { id: "leg", name: "Legazpi", lat: 13.129, lon: 123.728, population: 210, wealth: 0.85, rentLevel: 0.8, competition: 0.35, group: "Luzon" },
+  { id: "pps", name: "Puerto Princesa", lat: 9.719, lon: 118.675, population: 310, wealth: 0.95, rentLevel: 1.0, competition: 0.35, group: "Luzon" },
+  { id: "ilo", name: "Iloilo", lat: 10.73, lon: 122.564, population: 460, wealth: 1.0, rentLevel: 1.0, competition: 0.5, group: "Visayas" },
+  { id: "bcd", name: "Bacolod", lat: 10.667, lon: 122.981, population: 600, wealth: 1.0, rentLevel: 1.0, competition: 0.5, group: "Visayas" },
+  { id: "ceb", name: "Cebu City", lat: 10.316, lon: 123.884, population: 960, wealth: 1.25, rentLevel: 1.4, competition: 0.7, group: "Visayas" },
+  { id: "dgt", name: "Dumaguete", lat: 9.307, lon: 123.295, population: 135, wealth: 0.9, rentLevel: 0.8, competition: 0.3, group: "Visayas" },
+  { id: "tac", name: "Tacloban", lat: 11.234, lon: 124.99, population: 250, wealth: 0.85, rentLevel: 0.8, competition: 0.35, group: "Visayas" },
+  { id: "cdo", name: "Cagayan de Oro", lat: 8.454, lon: 124.622, population: 730, wealth: 1.0, rentLevel: 1.0, competition: 0.5, group: "Mindanao" },
+  { id: "dvo", name: "Davao", lat: 7.093, lon: 125.593, population: 1780, wealth: 1.1, rentLevel: 1.1, competition: 0.6, group: "Mindanao" },
+  { id: "zam", name: "Zamboanga", lat: 6.931, lon: 122.089, population: 980, wealth: 0.85, rentLevel: 0.8, competition: 0.45, group: "Mindanao" },
+  { id: "gsc", name: "General Santos", lat: 6.136, lon: 125.172, population: 700, wealth: 0.9, rentLevel: 0.85, competition: 0.4, group: "Mindanao" },
 ];
 
 const BY_ID = new Map<string, City>(CITIES.map((c) => [c.id, c]));

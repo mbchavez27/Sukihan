@@ -14,7 +14,9 @@ export const MEALS_PER_SERVER = 45;
 /** Customers order rice and drinks too, so the bill beats the dish price. */
 export const BILL_MARKUP = 1.25;
 
-export const WAGES = { helperCook: 400, server: 500, cleaner: 400, headChef: 1500 } as const;
+export const WAGES = { helperCook: 400, server: 500, cleaner: 400, headChef: 1500, sommelier: 1200 } as const;
+/** Premium ingredients cost this much more per plate. */
+export const PREMIUM_COST_FACTOR = 1.25;
 
 export interface Capacity {
   readonly seats: number;
@@ -43,7 +45,7 @@ export function menuAverages(s: GameState): { price: number; cost: number; appea
   const n = Math.max(1, dishes.length);
   return {
     price: dishes.reduce((a, d) => a + d.price, 0) / n,
-    cost: dishes.reduce((a, d) => a + d.cost, 0) / n,
+    cost: (dishes.reduce((a, d) => a + d.cost, 0) / n) * (s.premiumIngredients ? PREMIUM_COST_FACTOR : 1),
     appeal: dishes.reduce((a, d) => a + d.appeal, 0) / n,
   };
 }
@@ -51,14 +53,14 @@ export function menuAverages(s: GameState): { price: number; cost: number; appea
 export const averageBill = (s: GameState): number => Math.round(menuAverages(s).price * BILL_MARKUP);
 
 export function dailyWages(s: GameState): number {
-  return (s.stoves - 1) * WAGES.helperCook + s.servers * WAGES.server + s.cleaners * WAGES.cleaner + (s.headChef ? WAGES.headChef : 0);
+  return (s.stoves - 1) * WAGES.helperCook + s.servers * WAGES.server + s.cleaners * WAGES.cleaner + (s.headChef ? WAGES.headChef : 0) + (s.sommelier ? WAGES.sommelier : 0);
 }
 
 export const decorPoints = (s: GameState): number => s.decor.reduce((sum, id) => sum + getDecor(id).points, 0);
 
 export function tasteScore(s: GameState): number {
   const variety = Math.min(0.15, Math.max(0, s.dishes.length - 3) * 0.03);
-  return clamp(0.35 + (menuAverages(s).appeal - 0.97) * 1.2 + s.gearLevel * 0.1 + (s.headChef ? 0.15 : 0) + variety, 0, 1);
+  return clamp(0.35 + (menuAverages(s).appeal - 0.97) * 1.2 + s.gearLevel * 0.1 + (s.headChef ? 0.15 : 0) + (s.premiumIngredients ? 0.1 : 0) + variety, 0, 1);
 }
 
 /** How the five mood parts come out for a day with this many customers. */
@@ -67,7 +69,7 @@ export function moodFor(s: GameState, served: number, demand: number): Mood {
   const headroom = Math.min(1, c.service / Math.max(1, served * 1.5));
   return {
     taste: tasteScore(s),
-    service: clamp((0.3 + 0.7 * headroom) * (s.servers === 0 ? 0.75 : 1), 0, 1),
+    service: clamp((0.3 + 0.7 * headroom) * (s.servers === 0 ? 0.75 : 1) * (s.sommelier ? 1 : 0.95) + (s.sommelier ? 0.05 : 0), 0, 1),
     cleanliness: s.cleanliness,
     ambience: clamp(decorPoints(s) / stageOf(s.stage).ambienceNeeded, 0, 1),
     // Served guests mind a long line, but only gently: a full house is also a good sign.

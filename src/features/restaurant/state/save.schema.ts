@@ -1,10 +1,11 @@
 import { z } from "zod";
-import { DISHES } from "@/features/game-data";
+import { CITIES, DISHES } from "@/features/game-data";
 import { DECOR } from "../domain/decor";
-import type { GameState } from "./game-state";
+import { TRACK_DEFAULTS, type GameState } from "./game-state";
 
 const dishId = z.enum(DISHES.map((d) => d.id) as [string, ...string[]]);
 const decorId = z.enum(DECOR.map((d) => d.id) as [string, ...string[]]);
+const cityId = z.enum(CITIES.map((c) => c.id) as [string, ...string[]]);
 const unit = z.number().min(0).max(1);
 const count = z.number().int().min(0);
 
@@ -13,9 +14,11 @@ const dayResult = z.object({
   day: count, demand: count, served: count, lost: count, limit: z.enum(["seats", "kitchen", "service", "none"]), avgBill: z.number(),
   revenue: z.number(), ingredients: z.number(), wages: z.number(), rent: z.number(), profit: z.number(), mood,
   ratingBefore: z.number(), ratingAfter: z.number(), fameBefore: z.number(), fameAfter: z.number(), cleanlinessAfter: unit,
+  royalties: z.number().default(0),
+  inspection: z.object({ spoon: z.number().int().min(1).max(3), passed: z.boolean(), reason: z.string().optional() }).optional(),
 });
 
-const gameStateSchema = z.object({
+const v3Schema = z.object({
   version: z.literal(3), brand: z.string().min(1).max(40), day: count, cash: z.number(), fame: z.number().min(0), rating: z.number().min(0).max(5),
   cleanliness: unit, stage: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]),
   tables: z.number().int().min(1), stoves: z.number().int().min(1), gearLevel: z.number().int().min(0).max(3),
@@ -26,9 +29,23 @@ const gameStateSchema = z.object({
   goalsDone: z.array(z.string()),
 });
 
-/** Parses untrusted saved JSON. Older saves (v1, v2) and junk come back undefined, so a new game starts. */
+const v4Schema = v3Schema.extend({
+  version: z.literal(4),
+  premiumIngredients: z.boolean(), sommelier: z.boolean(), spoons: z.number().int().min(0).max(3),
+  inspector: z.object({ status: z.enum(["idle", "booked"]), cooldownUntil: z.number() }),
+  franchises: z.array(z.object({ city: cityId, openedDay: z.number().int() })),
+  brandHappiness: z.number().min(0).max(5), trainingLevel: count, trophies: z.array(z.string()), muted: z.boolean(),
+});
+
+/**
+ * Parses untrusted saved JSON. v4 loads as is; v3 (Act 1 only) is upgraded with the track defaults.
+ * Older saves (v1, v2) and junk come back undefined, so a new game starts.
+ */
 export function parseSave(raw: unknown): GameState | undefined {
-  const result = gameStateSchema.safeParse(raw);
-  // The schema mirrors GameState field for field; ids are checked against the game data above.
-  return result.success ? (result.data as unknown as GameState) : undefined;
+  // The schemas mirror GameState field for field; ids are checked against the game data above.
+  const v4 = v4Schema.safeParse(raw);
+  if (v4.success) return v4.data as unknown as GameState;
+  const v3 = v3Schema.safeParse(raw);
+  if (v3.success) return { ...(v3.data as unknown as Omit<GameState, "version">), ...TRACK_DEFAULTS, version: 4 } as GameState;
+  return undefined;
 }

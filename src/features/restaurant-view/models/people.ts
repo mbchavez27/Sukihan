@@ -1,12 +1,12 @@
 import * as THREE from "three";
 import { PALETTE, box, cyl, mat, part, sphere } from "./kit";
 
-export type Role = "diner" | "owner" | "cook" | "chef" | "server" | "cleaner";
+export type Role = "diner" | "owner" | "cook" | "chef" | "server" | "cleaner" | "inspector";
 
 const SKIN = ["#f1c9a5", "#d9a27b", "#b97d56", "#8d5a3b", "#e8b892"] as const;
 const SHIRTS = ["#5aa9d6", "#e2704f", "#f2c14e", "#7bb662", "#b48ad6", "#ef8fa6", "#4f7fb8", "#e6e1d3"] as const;
 const HAIR = ["#2b2622", "#4a3426", "#1d1a18", "#6b4a2f"] as const;
-const UNIFORM: Readonly<Record<Exclude<Role, "diner">, string>> = { owner: "#e2704f", cook: "#fbfbf7", chef: "#fbfbf7", server: "#2f5d78", cleaner: "#7bb662" };
+const UNIFORM: Readonly<Record<Exclude<Role, "diner">, string>> = { owner: "#e2704f", cook: "#fbfbf7", chef: "#fbfbf7", server: "#2f5d78", cleaner: "#7bb662", inspector: "#c8a46a" };
 
 const pickFrom = <T>(list: ReadonlyArray<T>, seed: number): T => list[Math.abs(Math.floor(seed)) % list.length] as T;
 
@@ -38,6 +38,14 @@ export function createPerson(role: Role, seed: number): THREE.Group {
     // You: coral shirt, white apron and a yellow bandana.
     part(head, sphere(0.158, 8), mat("#f2c14e"), 0, 0.05, -0.01).scale.set(1, 0.6, 1);
     part(g, box(0.28, 0.34, 0.02), mat(PALETTE.white), 0, 0.5, 0.17);
+  }
+  if (role === "inspector") {
+    // The secret inspector: trench coat, fedora, dark glasses and a notebook.
+    part(g, cyl(0.2, 0.26, 0.55, 8), mat("#c8a46a"), 0, 0.5, 0);
+    part(head, cyl(0.2, 0.2, 0.02, 12), mat("#3b3330"), 0, 0.1, 0);
+    part(head, cyl(0.12, 0.13, 0.13, 10), mat("#3b3330"), 0, 0.17, 0);
+    part(head, box(0.22, 0.05, 0.02), mat(PALETTE.ink), 0, 0.01, 0.15);
+    part(g, box(0.12, 0.16, 0.03), mat(PALETTE.white), 0.22, 0.62, 0.12);
   }
   if (role === "chef") {
     part(head, cyl(0.12, 0.1, 0.26, 8), mat(PALETTE.white), 0, 0.22, 0);

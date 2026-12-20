@@ -13,9 +13,11 @@ export interface CrowdPlan {
   readonly happyChance: number;
   /** Length of the business day in game seconds. */
   readonly dayLength: number;
+  /** A Golden Spoon inspector eats here today; `pleased` decides their face on the way out. */
+  readonly inspector?: { readonly pleased: boolean };
 }
 
-export interface Payment { readonly amount: number; readonly at: THREE.Vector3; readonly happy: boolean }
+export interface Payment { readonly amount: number; readonly at: THREE.Vector3; readonly happy: boolean; readonly inspector: boolean }
 
 type Phase = "arriving" | "queued" | "to-seat" | "eating" | "leaving";
 interface Agent {
@@ -30,7 +32,7 @@ interface Agent {
   emote?: THREE.Sprite;
 }
 
-const WALK_SPEED = 1.6;
+const WALK_SPEED = 3.2;
 const GIVE_UP_AFTER = 2.5;
 const EMOTE_SECONDS = 1.6;
 
@@ -61,7 +63,7 @@ export class CustomerFlow {
   private readonly angryFace = faceTexture("#ff8a7a", false);
   private readonly pool: THREE.Group[] = [];
   private agents: Agent[] = [];
-  private arrivals: Array<{ at: number; lost: boolean; happy: boolean }> = [];
+  private arrivals: Array<{ at: number; lost: boolean; happy: boolean; inspector?: boolean }> = [];
   private seats: ReadonlyArray<Seat> = [];
   private taken: boolean[] = [];
   private plates: ReadonlyArray<THREE.Object3D | undefined> = [];
@@ -86,10 +88,11 @@ export class CustomerFlow {
   startDay(plan: CrowdPlan): void {
     this.plan = plan;
     this.clock = 0;
-    const window = plan.dayLength * 0.78;
+    const window = plan.dayLength * 0.62;
     this.arrivals = [
       ...Array.from({ length: plan.served }, () => ({ at: between(this.rng, 0, window), lost: false, happy: this.rng() < plan.happyChance })),
       ...Array.from({ length: plan.lost }, () => ({ at: between(this.rng, plan.dayLength * 0.25, window), lost: true, happy: false })),
+      ...(plan.inspector ? [{ at: plan.dayLength * 0.12, lost: false, happy: plan.inspector.pleased, inspector: true }] : []),
     ].sort((a, b) => a.at - b.at);
   }
 
@@ -108,7 +111,7 @@ export class CustomerFlow {
     this.clock += dt;
     while (this.arrivals[0] && this.arrivals[0].at <= this.clock) {
       const a = this.arrivals.shift();
-      if (a) this.spawn(a.lost, a.happy);
+      if (a) this.spawn(a.lost, a.happy, a.inspector);
     }
     let queueIndex = 0;
     for (const a of this.agents) {
@@ -130,7 +133,7 @@ export class CustomerFlow {
           a.timer -= dt;
           this.bobHead(a.person, a.timer);
           if (a.timer <= 0) {
-            payments.push({ amount: a.bill, at: a.person.position.clone(), happy: a.happy });
+            payments.push({ amount: a.bill, at: a.person.position.clone(), happy: a.happy, inspector: !!a.person.userData.inspector });
             this.showEmote(a, a.happy);
             this.sendHome(a, true);
           }
@@ -145,10 +148,11 @@ export class CustomerFlow {
     });
   }
 
-  private spawn(lost: boolean, happy: boolean): void {
+  private spawn(lost: boolean, happy: boolean, inspector = false): void {
     const layout = this.layout;
     if (!layout || !this.plan) return;
-    const person = this.pool.pop() ?? createPerson("diner", this.seed++);
+    const person = inspector ? createPerson("inspector", 999) : this.pool.pop() ?? createPerson("diner", this.seed++);
+    person.userData.inspector = inspector;
     const from = pickOne(this.rng, [layout.streetLeft, layout.streetRight]);
     person.position.set(from.x, 0, from.z + between(this.rng, -0.2, 0.2));
     person.scale.setScalar(1);
@@ -169,7 +173,7 @@ export class CustomerFlow {
       sit(a.person).position.set(seat.x, 0, seat.z);
       a.person.rotation.y = seat.facing;
       a.phase = "eating";
-      a.timer = this.plan.dayLength * between(this.rng, 0.1, 0.16);
+      a.timer = this.plan.dayLength * (a.person.userData.inspector ? 0.3 : between(this.rng, 0.1, 0.16));
       const plate = this.plates[a.seat];
       if (plate) plate.visible = true;
     }
@@ -259,6 +263,6 @@ export class CustomerFlow {
     if (a.emote) a.emote.visible = false;
     a.person.visible = false;
     this.parent.remove(a.person);
-    this.pool.push(a.person);
+    if (!a.person.userData.inspector) this.pool.push(a.person);
   }
 }

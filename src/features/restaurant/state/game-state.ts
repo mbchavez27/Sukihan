@@ -1,4 +1,4 @@
-import { STARTER_DISHES, type DishId } from "@/features/game-data";
+import { STARTER_DISHES, type CityId, type DishId } from "@/features/game-data";
 import type { DecorId } from "../domain/decor";
 import type { StageLevel } from "../domain/stages";
 
@@ -36,13 +36,27 @@ export interface DayResult {
   readonly fameBefore: number;
   readonly fameAfter: number;
   readonly cleanlinessAfter: number;
+  /** Money from franchise branches today. Included in `profit`. */
+  readonly royalties: number;
+  /** Set on the day a Golden Spoon inspector came to eat. */
+  readonly inspection?: Inspection;
 }
+
+export interface Inspection {
+  /** The spoon being tried for: 1, 2 or 3. */
+  readonly spoon: number;
+  readonly passed: boolean;
+  /** What let the inspector down, when they left unimpressed. */
+  readonly reason?: string;
+}
+
+export interface Franchise { readonly city: CityId; readonly openedDay: number }
 
 export type Tone = "good" | "bad" | "neutral";
 export interface NewsItem { readonly day: number; readonly text: string; readonly tone: Tone }
 
 export interface GameState {
-  readonly version: 3;
+  readonly version: 4;
   readonly brand: string;
   day: number;
   cash: number;
@@ -67,18 +81,39 @@ export interface GameState {
   history: DayResult[];
   news: NewsItem[];
   goalsDone: string[];
+  // ----- Golden Spoon track -----
+  premiumIngredients: boolean;
+  sommelier: boolean;
+  spoons: number;
+  /** "booked" means the inspector comes to eat on the next business day. */
+  inspector: { status: "idle" | "booked"; cooldownUntil: number };
+  // ----- Franchise track -----
+  franchises: Franchise[];
+  /** 0..5 stars: how happy customers are across all franchise branches. */
+  brandHappiness: number;
+  trainingLevel: number;
+  /** Trophies already celebrated, so the big card shows once. */
+  trophies: string[];
+  muted: boolean;
 }
 
 export const STARTING_CASH = 15_000;
 export const MAX_HISTORY = 60;
 export const MAX_NEWS = 40;
 
+/** Starting values for everything added after Act 1; also used to upgrade v3 saves. */
+export const TRACK_DEFAULTS = {
+  premiumIngredients: false, sommelier: false, spoons: 0, inspector: { status: "idle" as const, cooldownUntil: 0 },
+  franchises: [] as Franchise[], brandHappiness: 3.5, trainingLevel: 0, trophies: [] as string[], muted: false,
+};
+
 export function createGame(brand: string): GameState {
   return {
-    version: 3, brand, day: 0, cash: STARTING_CASH, fame: 12, rating: 3, cleanliness: 0.9,
+    version: 4, brand, day: 0, cash: STARTING_CASH, fame: 12, rating: 3, cleanliness: 0.9,
     stage: 0, tables: 2, stoves: 1, gearLevel: 0, servers: 0, cleaners: 0, headChef: false,
     dishes: [...STARTER_DISHES], decor: [], speed: 1, skipSummaries: false,
     totals: { customers: 0, revenue: 0 }, bestDayProfit: 0, history: [], news: [], goalsDone: [],
+    ...TRACK_DEFAULTS,
   };
 }
 
