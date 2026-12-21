@@ -13,6 +13,8 @@ import { confetti } from "./components/confetti";
 import { esc, icon, stars } from "./components/html";
 import { coachTarget } from "./domain/coach";
 import type { WhyId } from "./domain/explain";
+import { TUTORIAL_STEPS, nextStep, type TutorEvent, type TutorPlace } from "./domain/tutorial";
+import { Coach } from "./components/coach";
 import { BILI_TABS, cityPanel, franchisePanel, hubOf, isBiliTab, kusinaPanel, moodPanel, negosyoPanel, type BiliTab, type KusinaTab, type NegosyoTab } from "./panels";
 
 type Command = (s: GameState) => CommandResult | void;
@@ -35,6 +37,8 @@ export interface HudHost {
   readonly dayRunning: () => boolean;
   /** Ayos mode: open it, nudge the piece in hand, reset the layout, or finish. */
   readonly arrange: (action: AyosAction) => void;
+  /** The tutorial moved on (or was skipped): save, and calm the guests or not. */
+  readonly tutorialChanged: () => void;
 }
 
 export type AyosAction =
@@ -69,6 +73,8 @@ export class Hud {
   private interacting = false;
   private lastNews?: NewsItem;
   private chikaTimer?: ReturnType<typeof setTimeout>;
+  private readonly coach: Coach;
+  private tutorPlace?: TutorPlace;
   private readonly root: HTMLElement;
   private readonly el: Record<"brand" | "stars" | "place" | "goal" | "fame" | "cash" | "today" | "clock" | "speeds" | "panel" | "toasts" | "chika" | "chikaText" | "actions" | "time" | "rush" | "ayos", HTMLElement>;
 
@@ -77,13 +83,14 @@ export class Hud {
     root.innerHTML = skeleton();
     const q = (sel: string) => { const n = root.querySelector<HTMLElement>(sel); if (!n) throw new Error(`HUD element missing: ${sel}`); return n; };
     this.el = { brand: q("#hud-brand"), stars: q("#hud-stars"), place: q("#hud-place"), goal: q("#hud-goal"), fame: q("#hud-fame"), cash: q("#hud-cash"), today: q("#hud-today"), clock: q("#hud-clock-arc"), speeds: q("#hud-speeds"), panel: q("#hud-panel"), toasts: q("#hud-toasts"), chika: q("#hud-chika"), chikaText: q("#hud-chika-text"), actions: q("#hud-actions"), time: q("#hud-time"), rush: q("#hud-rush"), ayos: q("#hud-ayos") };
-    this.menu = new MainMenu(root, (open) => { root.classList.toggle("menu-open", open); host.onDialogChange(open || this.dialog.isOpen); });
+    this.menu = new MainMenu(root, (open) => { root.classList.toggle("menu-open", open); host.onDialogChange(open || this.dialog.isOpen); this.refreshCoach(); });
     this.dialog = new Dialog(root, (open) => host.onDialogChange(open || this.menu.isOpen));
     this.bubble = document.createElement("button");
     this.bubble.className = "problem-bubble";
     this.bubble.hidden = true;
     this.bubble.addEventListener("click", () => { if (this.problem) this.followFix(this.problem); });
     root.addEventListener("click", (e) => this.handleClick(e));
+    this.coach = new Coach(root, () => this.tutorEvent("next"), () => this.skipTutorial());
     this.el.panel.addEventListener("pointerdown", () => { this.interacting = true; });
     addEventListener("pointerup", () => { this.interacting = false; });
     addEventListener("pointercancel", () => { this.interacting = false; });
@@ -134,6 +141,41 @@ export class Hud {
   }
 
   celebrate(): void { confetti(this.root); }
+
+  // ---------- tutorial ----------
+
+  /** Tells the tutorial what the player just did. */
+  tutorEvent(e: TutorEvent | "next"): void {
+    const s = this.host.state();
+    if (!s || s.tutorial === undefined) return;
+    const next = nextStep(s.tutorial, e);
+    if (next === s.tutorial) return;
+    s.tutorial = next;
+    this.refreshCoach();
+    this.host.tutorialChanged();
+  }
+
+  /** Which screen the player is on, so each step shows in the right place. */
+  setTutorPlace(place: TutorPlace | undefined): void {
+    this.tutorPlace = place;
+    this.refreshCoach();
+  }
+
+  refreshCoach(): void {
+    const s = this.host.state();
+    const step = s?.tutorial === undefined ? undefined : TUTORIAL_STEPS[s.tutorial];
+    // Called from the menu's constructor too, before the coach exists.
+    if (s?.tutorial !== undefined && step && step.place === this.tutorPlace && !this.menu?.isOpen) this.coach?.show(step, s.tutorial + 1, TUTORIAL_STEPS.length);
+    else this.coach?.hide();
+  }
+
+  private skipTutorial(): void {
+    const s = this.host.state();
+    if (!s) return;
+    s.tutorial = undefined;
+    this.coach.hide();
+    this.host.tutorialChanged();
+  }
 
   /** Shows the Ayos bar (and hides the rest of the HUD), or puts the HUD back. */
   setArranging(bar: AyosBar | undefined): void {
@@ -203,7 +245,8 @@ export class Hud {
   morningPrep(s: GameState, onOpen: (prep: Prep) => void): void {
     let prep = autoPrep(s);
     const open = new Set<WhyId>();
-    this.dialog.card(`<div class="prep stage-${s.stage}">${prepCard(s, prep, open)}</div>`, [{ label: "Open at 10 AM", onChoose: () => onOpen(prep) }]);
+    this.dialog.card(`<div class="prep stage-${s.stage}">${prepCard(s, prep, open)}</div>`, [{ label: "Open at 10 AM", onChoose: () => { this.tutorEvent("open"); this.setTutorPlace("floor"); onOpen(prep); } }]);
+    this.setTutorPlace("morning");
     const body = this.root.querySelector<HTMLElement>(".dialog-backdrop .prep");
     if (!body) return;
     const redraw = () => { body.innerHTML = prepCard(s, prep, open); };
@@ -218,7 +261,12 @@ export class Hud {
         body.querySelector<HTMLElement>(`[data-why="${why}"]`)?.focus();
         return;
       }
-      if (t.dataset.prep && t.dataset.prep !== "auto") { prep = updatePrep(s, prep, t.dataset); redraw(); }
+      if (t.dataset.prep && t.dataset.prep !== "auto") {
+        prep = updatePrep(s, prep, t.dataset);
+        redraw();
+        if (t.dataset.prep === "special") this.tutorEvent("special");
+        if (t.dataset.prep === "suggest") this.tutorEvent("suggest");
+      }
       // Chef buttons run through the normal command path first; redraw after it.
       else if (t.dataset.action) setTimeout(redraw, 0);
     });

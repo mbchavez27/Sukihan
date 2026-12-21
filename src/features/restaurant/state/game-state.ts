@@ -179,6 +179,8 @@ export interface GameState {
   marketStock: number;
   /** Where tables, stoves and floor decor stand. Missing in old saves: the default arrangement is used. */
   floor?: FloorPlan;
+  /** The first-day tutorial step; undefined once it's done or skipped (and for old saves). */
+  tutorial?: number;
 }
 
 export const STARTING_CASH = 15_000;
@@ -199,6 +201,7 @@ export function createGame(brand: string): GameState {
     dishes: [...STARTER_DISHES], decor: [], speed: 1, skipSummaries: false,
     totals: { customers: 0, revenue: 0 }, bestDayProfit: 0, history: [], news: [], goalsDone: [],
     ...TRACK_DEFAULTS,
+    tutorial: 0,
   };
 }
 

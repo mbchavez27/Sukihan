@@ -11,7 +11,10 @@ A simple restaurant game. Start with a street stall, two plastic tables and one 
 - **One goal at a time** in the bar at the top, with a reward.
 - **Problem bubbles** float over the restaurant ("It's dirty!", "9 people left!"). Tap one to open the Shop on the item that fixes it.
 - **Business days** last 20 seconds. Each ends with a short summary and one tip, which you can turn off.
-- **Growing places:** Street stall → Carinderia → Restaurant → Big restaurant. Each move gives room for more tables and stoves and unlocks dishes and decor.
+- **Growing places:** Street stall → Carinderia → Restaurant → Big restaurant. Each move gives a bigger room, room for more stoves, and unlocks dishes and decor.
+- **Your floor, your layout (Ayos):** tables, stoves and floor decor stand on a half-metre grid. There's no fixed table cap: you can buy another table while one fits with a walkway from the door to the kitchen and to every table. Tap **Ayos** (Negosyo › Bili) to pick pieces up and move them; tables with guests stay put until they leave. A stall fits about 9 tables, a carinderia about 12.
+- **Numbers that explain themselves:** every heading on the morning card has a **?** with today's numbers (extra guests from the special, guests and sales at each price, palengke against supplier in pesos, why the plate guess is what it is). Tap your **stars** to see the five things customers rate and what to fix first. Dishes show profit per plate, payback, and *Top kita* / *Paborito* badges.
+- **First-day tutorial:** a coach bubble walks new players through one morning and one table (seat, order, serve, bill, clear), then the stars and Ayos. Guests stay patient while it runs. Skip it any time, or replay it from How to play.
 
 ### After Act 1: two trophy tracks, played together
 
@@ -109,7 +112,7 @@ e2e/                                 # Playwright journeys (+ a late-game save f
 ## Adding content
 
 - **Dish:** add it to `DISHES` in `game-data/domain/dishes.ts` (price, cost, appeal, recipe cost, fame, smallest stage).
-- **Decor:** add it to `DECOR` in `restaurant/domain/decor.ts`, give it a model in `restaurant-view/models/decor.ts` and a spot in `layout.ts`.
+- **Decor:** add it to `DECOR` in `restaurant/domain/decor.ts`, give it a model in `restaurant-view/models/decor.ts` and a spot in `layout.ts`. Floor decor the player places instead goes in `FLOOR_ITEMS` in `restaurant/domain/floor.domain.ts` with a footprint.
 - **Goal:** add it to `GOALS` in `restaurant/domain/goals.domain.ts`. Goals run in order.
 
 ## Human control first

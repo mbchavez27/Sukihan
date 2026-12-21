@@ -6,6 +6,7 @@ async function openStall(page: Page) {
   await page.getByLabel("Name your restaurant").fill("Ayos Test");
   await page.getByRole("button", { name: "Open the stall" }).click();
   await page.getByRole("button", { name: "Open for business" }).click();
+  await page.getByRole("button", { name: "Skip tutorial" }).click();
   await page.getByRole("button", { name: "Open at 10 AM" }).click();
   await page.getByRole("button", { name: "Pause" }).click();
 }

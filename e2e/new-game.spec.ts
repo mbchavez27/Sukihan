@@ -6,6 +6,7 @@ async function openStall(page: Page, name = "Lutong Bahay") {
   await page.getByLabel("Name your restaurant").fill(name);
   await page.getByRole("button", { name: "Open the stall" }).click();
   await page.getByRole("button", { name: "Open for business" }).click();
+  await page.getByRole("button", { name: "Skip tutorial" }).click();
   await page.getByRole("button", { name: "Open at 10 AM" }).click();
 }
 
@@ -81,6 +82,7 @@ test("the morning prep lets you pick a special, a market and how much to cook", 
   await page.getByLabel("Name your restaurant").fill("Prep Test");
   await page.getByRole("button", { name: "Open the stall" }).click();
   await page.getByRole("button", { name: "Open for business" }).click();
+  await page.getByRole("button", { name: "Skip tutorial" }).click();
   await expect(page.getByRole("heading", { name: "Good morning!" })).toBeVisible();
   await expect(page.getByText("Monday, January 4")).toBeVisible();
   await page.getByRole("button", { name: /^Tapsilog/ }).click();
@@ -106,6 +108,7 @@ test("the date opens a calendar with paydays marked", async ({ page }) => {
   await page.getByLabel("Name your restaurant").fill("Kalendaryo");
   await page.getByRole("button", { name: "Open the stall" }).click();
   await page.getByRole("button", { name: "Open for business" }).click();
+  await page.getByRole("button", { name: "Skip tutorial" }).click();
   await page.getByRole("button", { name: "Open at 10 AM" }).click();
   await page.getByRole("button", { name: "Pause" }).click();
   await page.getByRole("button", { name: "Open the calendar" }).click();
@@ -135,6 +138,7 @@ test("starting over from the menu asks first", async ({ page }) => {
   await page.getByLabel("Name your restaurant").fill("New Stall");
   await page.getByRole("button", { name: "Open the stall" }).click();
   await page.getByRole("button", { name: "Open for business" }).click();
+  await page.getByRole("button", { name: "Skip tutorial" }).click();
   await page.getByRole("button", { name: "Open at 10 AM" }).click();
   await expect(page.locator("#hud-brand")).toHaveText("New Stall");
 });
@@ -179,6 +183,7 @@ test("tapping the stars explains what customers liked and what to fix", async ({
   await page.getByLabel("Name your restaurant").fill("Stars Test");
   await page.getByRole("button", { name: "Open the stall" }).click();
   await page.getByRole("button", { name: "Open for business" }).click();
+  await page.getByRole("button", { name: "Skip tutorial" }).click();
   await page.getByRole("button", { name: "Open at 10 AM" }).click();
   await page.getByRole("button", { name: "Pause" }).click();
   await page.getByRole("button", { name: "Why these stars?" }).click();

@@ -193,6 +193,9 @@ export class CustomerFlow {
 
   private patience(): number { return this.t(PATIENCE) * (this.plan?.help.patience ?? 1); }
 
+  /** Tutorial mode: guests wait as long as it takes, so nobody storms off while the player learns. */
+  calm = false;
+
   /** Tables with guests at them, on their way, or waiting to be cleared: they can't be moved right now. */
   get tablesInUse(): ReadonlyArray<number> {
     return this.host.tables.flatMap((st, i) => (st.kind === "free" ? [] : [i]));
@@ -278,7 +281,7 @@ export class CustomerFlow {
           break;
         case "queued":
           this.stand(p, spot++);
-          p.waited += dt;
+          if (!this.calm) p.waited += dt;
           if (p.lost) { if (p.waited > GIVE_UP_AFTER) { this.showEmote(p, false); this.sendHome(p, false); } break; }
           this.updatePatience(p);
           if (p.waited >= this.patience()) { this.stormOff(p); break; }
@@ -287,7 +290,7 @@ export class CustomerFlow {
           else if (p.waited > this.patience() * 0.5 && p.waited - dt <= this.patience() * 0.5) this.speak(p, "waitingLong", 0.7);
           break;
         case "ordering":
-          p.waited += dt;
+          if (!this.calm) p.waited += dt;
           // With nobody to take orders, the ring shows the group getting restless instead.
           this.ring(p.tableTag?.el, 1 - p.waited / Math.min(this.staffAfter(STAFF_ORDER_AFTER, this.plan.help.order), this.patience()));
           if (p.waited >= this.staffAfter(STAFF_ORDER_AFTER, this.plan.help.order)) this.takeOrder(p, "staff");
@@ -299,7 +302,7 @@ export class CustomerFlow {
           if (p.timer <= 0) this.plateUp(p);
           break;
         case "ready":
-          p.waited += dt;
+          if (!this.calm) p.waited += dt;
           this.ring(p.serveTag?.el, 1 - p.waited / Math.min(this.staffAfter(STAFF_SERVE_AFTER, this.plan.help.serve), this.patience()));
           if (p.waited >= this.staffAfter(STAFF_SERVE_AFTER, this.plan.help.serve)) this.serve(p, "staff");
           else if (p.waited >= this.patience()) this.stormOff(p);
@@ -312,7 +315,7 @@ export class CustomerFlow {
           if (p.timer <= 0) this.askForBill(p);
           break;
         case "bill":
-          p.waited += dt;
+          if (!this.calm) p.waited += dt;
           this.ring(p.tableTag?.el, 1 - p.waited / Math.min(this.staffAfter(STAFF_BILL_AFTER, this.plan.help.serve), this.patience() * 1.3));
           if (p.waited >= this.staffAfter(STAFF_BILL_AFTER, this.plan.help.serve)) this.collect(p, "staff");
           // Tired of waiting for the bill: they head for the door. A guard makes sure they pay first.

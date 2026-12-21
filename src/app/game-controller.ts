@@ -1,6 +1,6 @@
 import { DAY_SECONDS, HUD_REFRESH_MS, MAX_VISIBLE_DINERS, MAX_VISIBLE_WALKOUTS, LEGACY_SAVE_KEY, SAVE_KEY, DAY_KEY, DAY_SAVE_MS } from "@/config/constants";
 import type { CityId } from "@/features/game-data";
-import { Hud, dealsCard, inspectionCard, requestBubble, summaryCard, type AyosAction, type View } from "@/features/hud";
+import { Hud, TUTORIAL_STEPS, calmFloor, dealsCard, inspectionCard, requestBubble, summaryCard, type AyosAction, type View } from "@/features/hud";
 import { MapScene } from "@/features/map-view";
 import {
   ALL_CITIES, REQUEST_INFO, actOneComplete, addNews, autoPrep, claimGoals, claimTrophies, closeDay, createGame, franchiseUnlocked, lossOf, parseSave, planDay,
@@ -19,7 +19,8 @@ const HOW_TO_PLAY = `<h2>How to play</h2>
   <p><b>Every morning</b>, pick a special and how much food to cook.</p>
   <p><b>You run the floor.</b> Tap a waiting group, then a table that fits. Tap <b>Order</b>, then <b>Serve</b> when the plate is ready, then <b>Bill</b> to get paid, then <b>Clear</b>. Nobody helps until you hire them, and guests who wait too long leave without paying.</p>
   <p><b>During service</b>, bubbles pop up: complaints, spills, plates waiting, fires, VIPs. <b>Tap them before the ring runs out.</b></p>
-  <p><b>After closing</b>, use Shop to grow. Follow the goal at the top. Your dream: three Golden Spoons.</p>`;
+  <p><b>After closing</b>, buy things in <b>Negosyo</b> to grow. Tap <b>Ayos</b> there to arrange tables, stoves and decor on the floor: fit more tables and you serve more people. Follow the goal at the top. Your dream: three Golden Spoons.</p>
+  <p><b>Not sure why?</b> Tap any <b>?</b> on the morning card for today's numbers, and tap your <b>stars</b> to see what customers liked and what to fix.</p>`;
 const TRACKS_OPEN = `<h2>Two trophy tracks are open!</h2>
   <p><b>Golden Spoons:</b> make this the best restaurant in the country. Tap <b>Spoons</b> to see what the inspector wants.</p>
   <p><b>Franchise:</b> tap <b>Map</b> and open branches across the Philippines. They send money home every day.</p>
@@ -81,6 +82,7 @@ export class GameController {
       onDialogChange: (open) => { this.dialogOpen = open; },
       dayRunning: () => !!this.today,
       arrange: (a) => this.arrange(a),
+      tutorialChanged: () => { this.scene.setCalm(calmFloor(this.state?.tutorial)); this.save(); },
     });
     this.scene.setBubble(this.hud.bubble);
     addEventListener("visibilitychange", () => { if (document.hidden) this.save(); });
@@ -128,7 +130,12 @@ export class GameController {
   }
 
   private showHowToPlay(): void {
-    this.hud.dialog.card(HOW_TO_PLAY, [{ label: "Back", onChoose: () => {} }]);
+    const s = this.state;
+    this.hud.dialog.card(HOW_TO_PLAY, [
+      { label: "Back", onChoose: () => {} },
+      // The walkthrough starts from the next morning card.
+      ...(s ? [{ label: "Play the tutorial again", onChoose: () => { s.tutorial = 0; this.save(); this.hud.toast("The tutorial starts tomorrow morning.", "good"); } }] : []),
+    ]);
   }
 
   private begin(brand: string): void {
@@ -233,6 +240,8 @@ export class GameController {
     this.live.clear();
     this.scene.sync(s, day.chefsOff.map((c) => c.id));
     this.hud.setServiceMode(true);
+    this.scene.setCalm(calmFloor(s.tutorial));
+    this.hud.setTutorPlace("floor");
     this.dayClock = resume?.clock ?? 0;
     this.paidToday = carried?.paid ?? 0;
     this.lastDaySave = performance.now();
@@ -266,6 +275,9 @@ export class GameController {
     const service = addHosting(settleRequests(s, day, this.requests.filter((r) => this.shown.has(r.id)), this.handled), this.scene.hostStats, day);
     this.requests = [];
     this.hud.setServiceMode(false);
+    this.hud.setTutorPlace(undefined);
+    // With summaries switched off there's no card for the stars step, so it steps aside.
+    if (s.skipSummaries && s.tutorial !== undefined && TUTORIAL_STEPS[s.tutorial]?.place === "summary") this.hud.tutorEvent("next");
     const actOneBefore = actOneComplete(s);
     const booked = closeDay(s, day, this.paidToday, service);
     rollForecast(s, this.rng);
@@ -330,10 +342,12 @@ export class GameController {
 
   private showSummary(day: DayResult, next: () => void): void {
     const problem = topProblem(this.state ?? createGame("x"), day);
+    const leave = (then: () => void) => () => { this.hud.setTutorPlace(undefined); then(); };
     this.hud.dialog.card(summaryCard(day, problem) + `<label class="skip"><input type="checkbox" id="skip-summaries"> Skip these from now on</label>`, [
-      { label: "Open tomorrow", onChoose: next },
-      ...(problem?.fix.kind === "shop" ? [{ label: "Shop first", onChoose: () => { const f = problem.fix; next(); if (f.kind === "shop") this.hud.openShop(f.tab, f.item); } }] : []),
+      { label: "Open tomorrow", onChoose: leave(next) },
+      ...(problem?.fix.kind === "shop" ? [{ label: "Shop first", onChoose: leave(() => { const f = problem.fix; next(); if (f.kind === "shop") this.hud.openShop(f.tab, f.item); }) }] : []),
     ]);
+    this.hud.setTutorPlace("summary");
     const skip = document.getElementById("skip-summaries");
     skip?.addEventListener("change", () => { if (this.state && skip instanceof HTMLInputElement) this.state.skipSummaries = skip.checked; });
   }
@@ -542,6 +556,8 @@ export class GameController {
   private onHost(e: HostEvent): void {
     const sounds: Record<HostEvent, Parameters<Sound["play"]>[0]> = { select: "tap", seat: "buy", order: "tap", ready: "tap", serve: "buy", clear: "coin", wrong: "fail", walkout: "grumble", bill: "tap", paid: "coin" };
     this.sound.play(sounds[e]);
+    // The tutorial follows what the player does at the tables (staff actions don't count).
+    if (e === "select" || e === "seat" || e === "order" || e === "serve" || e === "paid" || e === "clear") this.hud.tutorEvent(e);
     // One walkout toast at a time is enough; the summary has the total.
     if (e === "walkout" && performance.now() - this.lastWalkoutToast > 8000) {
       this.lastWalkoutToast = performance.now();

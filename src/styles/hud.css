@@ -908,3 +908,21 @@ button.stars-row:hover { background: var(--surface-2); }
 .why-stars .hint { margin: 6px 0 0; }
 .todo p { margin: 4px 0 10px; }
 .mood-bars .bar-row { grid-template-columns: 74px minmax(0, 1fr) 62px; }
+
+/* ───────────────────────── Tutorial coach ─────────────────────────
+   A sticker speech bubble above everything (dialogs included), pointing at the thing to tap. */
+.coach-bubble { position: fixed; z-index: 15; width: min(300px, calc(100vw - 16px)); padding: 12px 14px 10px; color: var(--ink); background: var(--surface);
+  border: var(--bw) solid var(--ink); border-radius: var(--r-wobble); box-shadow: var(--e-1); pointer-events: auto; animation: coach-in .25s var(--ease-bounce); }
+.coach-bubble[hidden] { display: none; }
+.coach-bubble p { margin: 0 0 8px; font-size: 14px; font-weight: 700; line-height: 1.35; }
+.coach-bubble::before { content: ""; position: absolute; left: calc(var(--arrow-x, 50%) - 9px); width: 14px; height: 14px; background: var(--surface); border: var(--bw) solid var(--ink); transform: rotate(45deg); }
+.coach-bubble[data-arrow="up"]::before { top: -9px; border-right: 0; border-bottom: 0; }
+.coach-bubble[data-arrow="down"]::before { bottom: -9px; border-left: 0; border-top: 0; }
+.coach-bubble[data-arrow="none"]::before { display: none; }
+.coach-foot { display: flex; align-items: center; gap: 10px; font-size: 12px; font-weight: 800; color: var(--text-2); }
+.coach-foot .link { margin-right: auto; min-height: 32px; color: var(--text-2); }
+.coach-foot .btn.small { min-height: 32px; padding: 3px 14px; }
+.coach-glow { outline: 3px solid var(--turmeric); outline-offset: 3px; animation: coach-pulse 1.2s ease-in-out infinite; }
+@keyframes coach-in { from { opacity: 0; transform: translateY(6px) scale(.96); } }
+@keyframes coach-pulse { 50% { outline-color: var(--sili); outline-offset: 6px; } }
+@media (prefers-reduced-motion: reduce) { .coach-bubble, .coach-glow { animation: none; } }

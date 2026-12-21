@@ -406,6 +406,9 @@ export class RestaurantScene {
     setTimeout(() => { flash.removeFromParent(); flash.geometry.dispose(); }, 650);
   }
 
+  /** Tutorial mode: guests don't lose patience. */
+  setCalm(on: boolean): void { this.flow.calm = on; }
+
   /** Tables currently in use by guests, so Ayos can lock them. */
   get tablesInUse(): ReadonlyArray<number> { return this.flow.tablesInUse; }
 

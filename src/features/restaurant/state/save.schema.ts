@@ -61,6 +61,7 @@ const v4Schema = v3Schema.extend({
     tables: z.array(cell).max(64), stoves: z.array(cell).max(16),
     items: z.object({ plants: cell.optional(), aquarium: cell.optional(), rice: cell.optional() }),
   }).optional(),
+  tutorial: z.number().int().min(0).max(99).optional(),
 });
 
 /**
