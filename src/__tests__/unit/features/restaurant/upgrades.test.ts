@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { averageBill, buy, createGame, dailyWages, decorPoints, floorHelp, parseSave, shopItems } from "@/features/restaurant";
+import { UNLI_TASTE, averageBill, buy, createGame, dailyWages, decorPoints, floorHelp, parseSave, shopItems, tasteScore } from "@/features/restaurant";
 
 describe("small upgrades", () => {
   it("are sold in the shop tabs they belong to, some locked until a bigger place", () => {
@@ -19,6 +19,27 @@ describe("small upgrades", () => {
     expect(floorHelp(s).patience).toBeCloseTo(1.3);
     s.stage = 1; buy(s, "up:karaoke");
     expect(decorPoints(s)).toBe(3);
+  });
+});
+
+describe("unli rice station", () => {
+  it("opens at the carinderia, makes food taste better and charges for the rice every day", () => {
+    const s = createGame("T");
+    s.cash = 50_000;
+    expect(buy(s, "up:unli").ok).toBe(false);
+    s.stage = 1;
+    const taste = tasteScore(s), wages = dailyWages(s);
+    expect(buy(s, "up:unli").ok).toBe(true);
+    expect(tasteScore(s)).toBeCloseTo(Math.min(1, taste + UNLI_TASTE));
+    expect(dailyWages(s)).toBe(wages + 200);
+    expect(floorHelp(s).unli).toBe(true);
+  });
+
+  it("still charges the receptionist and guard what they always cost", () => {
+    const s = createGame("T");
+    const base = dailyWages(s);
+    s.upgrades = ["host", "guard", "bench"];
+    expect(dailyWages(s)).toBe(base + 450 + 550);
   });
 });
 

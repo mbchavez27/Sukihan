@@ -8,7 +8,7 @@ export const ROAD_OFFSET = 3.9;
 export const ROAD_WIDTH = 3.2;
 
 /** Free props that come with each kind of place. */
-export type PropKind = "ulam-board" | "a-frame" | "kaldero" | "fan" | "water" | "tricycle" | "bawal";
+export type PropKind = "ulam-board" | "a-frame" | "kaldero" | "fan" | "water" | "tricycle" | "bawal" | "price-cards" | "turo-turo" | "menu-board" | "heritage-plaque";
 
 export interface Spot { readonly x: number; readonly z: number }
 export interface Seat extends Spot { readonly facing: number; readonly table: number }
@@ -35,6 +35,8 @@ export interface Layout {
   readonly streetRight: Spot;
   readonly queue: ReadonlyArray<Spot>;
   readonly decor: Readonly<Record<DecorId, Spot>>;
+  /** Where the unli rice station stands once you buy it: on the left wall, past the mural, clear of the cleaners' posts. */
+  readonly riceStation: Spot & { readonly rot: number };
   /** Free props that come with the place: the ulam board, kaldero, fan, tricycle and so on. */
   readonly props: ReadonlyArray<Spot & { readonly kind: PropKind; readonly rot?: number }>;
 }
@@ -97,6 +99,7 @@ export function layoutFor(stage: 0 | 1 | 2 | 3): Layout {
       sorbetes: { x: -width / 2 + 0.9, z: front + 1.0 },
       capiz: { x: 0, z: diningTop + (rows - 1) * rowPitch * 0.5 + 1.4 },
     },
+    riceStation: { x: -width / 2 + 0.45, z: wallZ + 3.4, rot: Math.PI / 2 },
     props: propsFor(stage, width, back, front, wallZ),
   };
 }
@@ -108,28 +111,30 @@ function propsFor(stage: StageLevel, width: number, back: number, front: number,
   switch (stage) {
     case 0: return [
       { kind: "a-frame", x: left + 1.4, z: front + 0.35, rot: 0.2 },
-      { kind: "kaldero", x: right - 0.5, z: back + 1.35 },
+      { kind: "price-cards", x: left + 2.4, z: front + 0.25 },
+      // The turo-turo counter runs front to back along the side, clear of the stoves.
+      { kind: "turo-turo", x: right - 0.45, z: back + 1.55, rot: -Math.PI / 2 },
       { kind: "water", x: left + 0.4, z: back + 0.5 },
       { kind: "bawal", x: right - 0.7, z: back + 0.05 },
       street,
     ];
     case 1: return [
       { kind: "ulam-board", x: (left + -1.1) / 2, z: wallZ + 0.09 },
-      { kind: "kaldero", x: 1.7, z: wallZ - 0.75 },
+      { kind: "turo-turo", x: 1.75, z: wallZ - 0.75 },
       { kind: "fan", x: right - 0.5, z: wallZ + 0.7, rot: -0.6 },
       { kind: "water", x: left + 0.4, z: wallZ + 0.4 },
       { kind: "bawal", x: left + 0.06, z: front - 2.2, rot: Math.PI / 2 },
       street,
     ];
     case 2: return [
-      { kind: "ulam-board", x: (left + -1.1) / 2, z: wallZ + 0.09 },
+      { kind: "menu-board", x: (left + -1.1) / 2, z: wallZ + 0.09 },
       { kind: "kaldero", x: 1.7, z: wallZ - 0.75 },
       { kind: "fan", x: left + 0.45, z: front - 1.5, rot: 0.6 },
       { kind: "water", x: left + 0.4, z: wallZ + 0.4 },
       street,
     ];
     case 3: return [
-      { kind: "ulam-board", x: (left + -1.1) / 2, z: wallZ + 0.09 },
+      { kind: "heritage-plaque", x: (left + -1.1) / 2, z: wallZ + 0.09 },
       { kind: "kaldero", x: 1.7, z: wallZ - 0.75 },
     ];
   }

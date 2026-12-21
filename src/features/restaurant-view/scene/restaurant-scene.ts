@@ -1,13 +1,13 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { CSS2DObject, CSS2DRenderer } from "three/examples/jsm/renderers/CSS2DRenderer.js";
-import type { DecorId, GameState, RequestKind, StageLevel } from "@/features/restaurant";
+import { dateOf, hasUpgrade, type DecorId, type GameState, type RequestKind, type StageLevel } from "@/features/restaurant";
 import { peso } from "@/lib/format";
 import type { Rng } from "@/lib/rng";
 import { ROAD_OFFSET, ROAD_WIDTH, layoutFor, seatsFor, type Layout } from "../domain/layout";
 import { createRoom, createSign, createStall, type RoomStyle } from "../models/building";
 import { createDecor } from "../models/decor";
-import { createProp, createReception } from "../models/carinderia";
+import { createProp, createReception, createRiceStation, type MenuItem } from "../models/carinderia";
 import { Street } from "./street";
 import { Walker } from "./walker";
 import { getDish } from "@/features/game-data";
@@ -176,15 +176,17 @@ export class RestaurantScene {
     if (!sameRoom) {
       const firstBuild = this.keys.room === "";
       this.keys = { room: roomKey, tables: "", decor: "", staff: "" };
-      this.buildRoom(s.stage, s.brand, s.decor.includes("signboard"), s.dishes.map((id) => ({ name: getDish(id).name, price: getDish(id).price })));
+      this.buildRoom(s.stage, s.brand, s.decor.includes("signboard"), s.dishes.map((id) => ({ id, name: getDish(id).name, price: getDish(id).price })));
       this.frameCamera(!firstBuild);
     }
     const layout = this.layout;
     if (!layout) return;
     const tablesKey = `${s.tables}|${s.stoves}`;
     if (tablesKey !== this.keys.tables) { this.keys.tables = tablesKey; this.buildFurniture(layout, s.tables, s.stoves, sameRoom); }
-    const decorKey = s.decor.join(",");
-    if (decorKey !== this.keys.decor) { this.keys.decor = decorKey; this.buildDecor(layout, s.decor); }
+    // The rice station is bought as an upgrade but stands in the room like decor.
+    const unli = s.stage >= 1 && hasUpgrade(s, "unli");
+    const decorKey = `${s.decor.join(",")}|${unli}`;
+    if (decorKey !== this.keys.decor) { this.keys.decor = decorKey; this.buildDecor(layout, s.decor, unli); }
     const staffKey = `${s.stage}|${s.stoves}|${s.servers}|${s.cleaners}|${s.headChef}|${s.upgrades.join(",")}|${this.offToday.join(",")}`;
     if (staffKey !== this.keys.staff) { this.keys.staff = staffKey; this.buildStaff(s); }
     this.cleanliness = s.cleanliness;
@@ -316,7 +318,7 @@ export class RestaurantScene {
 
   // ---------- building ----------
 
-  private buildRoom(stage: StageLevel, brand: string, hasSign: boolean, menu: ReadonlyArray<{ name: string; price: number }>): void {
+  private buildRoom(stage: StageLevel, brand: string, hasSign: boolean, menu: ReadonlyArray<MenuItem>): void {
     const layout = layoutFor(stage);
     this.layout = layout;
     clearGroup(this.roomGroup);
@@ -361,7 +363,7 @@ export class RestaurantScene {
     this.roomGroup.add(desk);
     this.fans = [];
     for (const p of layout.props) {
-      const g = createProp(p.kind, menu);
+      const g = createProp(p.kind, { menu, brand, founded: dateOf(1).year });
       g.position.set(p.x, g.position.y, p.z);
       g.rotation.y = p.rot ?? 0;
       this.roomGroup.add(g);
@@ -425,9 +427,16 @@ export class RestaurantScene {
     this.flow.setSeats(layout, seats, plates);
   }
 
-  private buildDecor(layout: Layout, owned: ReadonlyArray<DecorId>): void {
+  private buildDecor(layout: Layout, owned: ReadonlyArray<DecorId>, riceStation: boolean): void {
     clearGroup(this.decorGroup);
     this.fish = undefined;
+    if (riceStation) {
+      const g = createRiceStation();
+      g.position.set(layout.riceStation.x, 0, layout.riceStation.z);
+      g.rotation.y = layout.riceStation.rot;
+      this.decorGroup.add(g);
+      bake(g);
+    }
     for (const id of owned) {
       if (id === "signboard") continue;
       const g = createDecor(id, layout);

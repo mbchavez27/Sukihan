@@ -11,6 +11,9 @@ import { tableSeats, type Layout, type Seat } from "../domain/layout";
 import { createPerson, sit } from "../models/people";
 
 /** What the day looks like on screen. Counts are already scaled down for very busy days. */
+/** Seconds of meal left (as a share of the day) when unli rice guests ask for a refill. */
+const UNLI_CALL = 0.03;
+
 export interface CrowdPlan {
   readonly served: number;
   readonly lost: number;
@@ -296,6 +299,8 @@ export class CustomerFlow {
         case "eating":
           p.timer -= dt;
           p.members.forEach((m, i) => this.bobHead(m, p.timer + i));
+          // With unli rice, guests halfway through their plate call for more.
+          if (this.plan.help.unli && p.timer <= UNLI_CALL * this.plan.dayLength && p.timer + dt > UNLI_CALL * this.plan.dayLength) this.speak(p, "extraRice", 0.5);
           if (p.timer <= 0) this.askForBill(p);
           break;
         case "bill":
@@ -508,7 +513,7 @@ export class CustomerFlow {
       });
       p.phase = "ordering";
       p.waited = 0;
-      this.setTableTag(p, button("order-tag", `<i class="req-ring" aria-hidden="true"></i><b aria-hidden="true">📝</b><span>Order</span>`, `Take the order at table ${p.table + 1}`, () => this.takeOrder(p, "you")).el);
+      this.setTableTag(p, button("order-tag", `<i class="req-ring" aria-hidden="true"></i><b aria-hidden="true">📝</b><span>Order</span>${this.stubHtml(p)}`, `Take the order at table ${p.table + 1}${this.stubLabel(p)}`, () => this.takeOrder(p, "you")).el);
     }
   }
 
@@ -528,8 +533,8 @@ export class CustomerFlow {
     p.timer = this.plan.cookSeconds;
     const chip = document.createElement("div");
     chip.className = "cook-chip";
-    chip.innerHTML = `<i class="req-ring" aria-hidden="true"></i>${foodImg(p.dish, 32)}`;
-    chip.setAttribute("aria-label", `Cooking ${getDish(p.dish).name}`);
+    chip.innerHTML = `<i class="req-ring" aria-hidden="true"></i>${foodImg(p.dish, 32)}${this.stubHtml(p)}`;
+    chip.setAttribute("aria-label", `Cooking ${getDish(p.dish).name}${this.stubLabel(p)}`);
     this.setTableTag(p, chip);
     if (by === "you") { this.onHost("order"); this.speak(p, "order", 1, { dish: getDish(p.dish).name }); }
   }
@@ -541,7 +546,7 @@ export class CustomerFlow {
     p.waited = 0;
     this.removeTableTag(p);
     const table = p.table;
-    const tag = button("serve-tag", `<i class="req-ring" aria-hidden="true"></i>${foodImg(p.dish, 32)}<b>Serve</b><small>T${table + 1}</small>`, `Serve ${getDish(p.dish).name} to table ${table + 1}`, () => this.serve(p, "you"));
+    const tag = button("serve-tag", `<i class="req-ring" aria-hidden="true"></i>${foodImg(p.dish, 32)}<b>Serve</b><small>T${table + 1}</small>${this.stubHtml(p)}`, `Serve ${getDish(p.dish).name} to table ${table + 1}${this.stubLabel(p)}`, () => this.serve(p, "you"));
     this.markers.add(tag.obj);
     p.serveTag = tag;
     this.onHost("ready");
@@ -568,7 +573,7 @@ export class CustomerFlow {
     p.phase = "bill";
     p.waited = 0;
     const table = p.table;
-    this.setTableTag(p, button("bill-tag", `<i class="req-ring" aria-hidden="true"></i><b aria-hidden="true">💵</b><span>Bill</span>`, `Collect the bill at table ${table + 1}`, () => this.collect(p, "you")).el);
+    this.setTableTag(p, button("bill-tag", `<i class="req-ring" aria-hidden="true"></i><b aria-hidden="true">💵</b><span>Bill</span>${this.stubHtml(p)}`, `Collect the bill at table ${table + 1}${this.stubLabel(p)}`, () => this.collect(p, "you")).el);
     this.speak(p, "billOut", 0.6);
     this.onHost("bill");
   }
@@ -703,6 +708,17 @@ export class CustomerFlow {
       m.rotation.y = Math.atan2(dx, dz);
     });
     return p.paths.every((path) => path.length === 0);
+  }
+
+  /** The party's numbered order stub as a little torn ticket on its tag. */
+  private stubHtml(p: Party): string {
+    const n = this.host.stubOf(p.id);
+    return n === undefined ? "" : `<i class="stub" aria-hidden="true">#${String(n).padStart(2, "0")}</i>`;
+  }
+
+  private stubLabel(p: Party): string {
+    const n = this.host.stubOf(p.id);
+    return n === undefined ? "" : `, stub ${n}`;
   }
 
   private bill(p: Party): number { return p.lost ? 0 : (this.plan?.billEach ?? 0) * p.members.length; }

@@ -4,7 +4,7 @@ import type { StageLevel } from "./stages";
  * Small, affordable things to buy between the big upgrades. Each one changes how service plays,
  * so there's always something worth saving for.
  */
-export type UpgradeId = "bench" | "tv" | "qr" | "pressure" | "bell" | "karaoke" | "host" | "guard";
+export type UpgradeId = "bench" | "tv" | "qr" | "pressure" | "bell" | "karaoke" | "host" | "guard" | "unli";
 export type UpgradeTab = "tables" | "kitchen" | "staff" | "decor";
 
 export interface Upgrade {
@@ -23,6 +23,7 @@ export const UPGRADES: ReadonlyArray<Upgrade> = [
   { id: "bench", tab: "tables", name: "Waiting bench", effect: "Groups in line stay patient 30% longer", price: 1800, dailyCost: 0, minStage: 0 },
   { id: "qr", tab: "tables", name: "GCash QR stand", effect: "Easy pay: bills are 4% bigger", price: 2500, dailyCost: 0, minStage: 0 },
   { id: "bell", tab: "kitchen", name: "Bell at the window", effect: "Ding! Servers carry plates out sooner", price: 2200, dailyCost: 0, minStage: 0 },
+  { id: "unli", tab: "kitchen", name: "Unli rice station", effect: "All the rice you can eat: food tastes better (+4%), rice costs ₱200 a day", price: 4500, dailyCost: 200, minStage: 1 },
   { id: "pressure", tab: "kitchen", name: "Pressure cooker", effect: "Orders cook 25% faster", price: 7500, dailyCost: 0, minStage: 1 },
   { id: "tv", tab: "tables", name: "TV with teleserye", effect: "Groups in line stay patient 30% longer (stacks with the bench)", price: 6500, dailyCost: 0, minStage: 1 },
   { id: "karaoke", tab: "decor", name: "Karaoke machine", effect: "Evening crowds sing and stay happy. +3 cozy, +12 fame", price: 15_000, dailyCost: 0, minStage: 1 },
@@ -53,6 +54,8 @@ export interface FloorHelp {
   readonly cook: number;
   /** A guard at the door: groups tired of waiting for the bill still pay before leaving. */
   readonly guard: boolean;
+  /** An unli rice station: eating guests now and then call for more rice. */
+  readonly unli: boolean;
 }
 
 export function floorHelp(s: { readonly upgrades: ReadonlyArray<UpgradeId>; readonly servers: number; readonly cleaners: number }): FloorHelp {
@@ -65,5 +68,6 @@ export function floorHelp(s: { readonly upgrades: ReadonlyArray<UpgradeId>; read
     patience: 1 + (hasUpgrade(s, "bench") ? 0.3 : 0) + (hasUpgrade(s, "tv") ? 0.3 : 0),
     cook: hasUpgrade(s, "pressure") ? 0.75 : 1,
     guard: hasUpgrade(s, "guard"),
+    unli: hasUpgrade(s, "unli"),
   };
 }

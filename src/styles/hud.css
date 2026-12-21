@@ -498,3 +498,51 @@ i.pay { color: #2f7a39; } i.hol { color: var(--coral); }
 .menu-card .btn { width: 100%; }
 #hud-menu svg { width: 20px; height: 20px; }
 @media (max-width: 760px) { .menu-title { font-size: 52px; } .menu-card { padding: 26px 16px 18px 28px; } }
+
+/* Special boards by stage: turo-turo cardboard, carinderia chalkboard, counter menu board, heritage paper menu. */
+.dish-chip { position: relative; }
+.dish-price { font: 700 13px Kalam, cursive; font-style: normal; color: var(--coral-dark); line-height: 1; }
+.menu-look { margin-top: 12px; }
+.menu-look h3 { margin-top: 0; }
+
+/* 0: hand-lettered cardboard price signs, each one cut and taped a little crooked. */
+.stage-0 .menu-look h3 { font-size: 20px; transform: rotate(-1.5deg); display: inline-block; }
+.stage-0 .dish-chip { background: #d8b98a; border-color: #5b4126; border-radius: 3px; clip-path: polygon(0 3%, 12% 0, 30% 4%, 55% 0, 78% 3%, 100% 0, 98% 52%, 100% 100%, 70% 97%, 45% 100%, 20% 96%, 0 100%, 2% 48%); font-family: Kalam, cursive; font-size: 13px; }
+.stage-0 .dish-chip:nth-child(odd) { transform: rotate(-2deg); } .stage-0 .dish-chip:nth-child(3n) { transform: rotate(1.5deg); }
+.stage-0 .dish-chip .dish-price { font-size: 17px; color: #2b2622; }
+.stage-0 .dish-chip.on { background: #f2c14e; box-shadow: none; }
+
+/* 1: the carinderia chalkboard, same green as the one on the wall. */
+.stage-1 .menu-look { padding: 8px 10px 10px; background: #2f4a3a; border: 5px solid #8a5a35; border-radius: 6px; box-shadow: inset 0 0 18px rgba(0,0,0,.35); }
+.stage-1 .menu-look h3 { color: #f6e7c4; text-align: center; letter-spacing: .5px; border-bottom: 1px dashed rgba(246,231,196,.4); padding-bottom: 3px; }
+.stage-1 .dish-chip { background: transparent; border: 1.5px dashed rgba(246,231,196,.35); color: #fbf3e2; font-family: Kalam, cursive; font-size: 13px; }
+.stage-1 .dish-chip .dish-price { color: #f2c14e; font-size: 15px; }
+.stage-1 .dish-chip.on { background: rgba(246,231,196,.14); border: 2px solid #f6e7c4; box-shadow: none; }
+.stage-1 .dish-chip small { color: #ffb4a3; }
+
+/* 2: a bright counter-service menu board with big pictures, bold prices and a value meal. */
+.stage-2 .menu-look { padding: 8px; background: var(--coral); border: 3px solid var(--ink); border-radius: 12px; }
+.stage-2 .menu-look h3 { color: #fff; font-size: 19px; text-align: center; text-transform: uppercase; letter-spacing: 1px; }
+.stage-2 .dish-chips { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); }
+.stage-2 .dish-chip { background: #fff8e6; border-radius: 10px; padding: 8px 4px 6px; font-size: 12px; }
+.stage-2 .dish-chip img { width: 64px; height: 64px; }
+.stage-2 .dish-chip .dish-price { font: 800 18px Nunito, sans-serif; color: var(--ink); }
+.stage-2 .dish-chip.on { background: #f2c14e; }
+.value-meal { position: absolute; top: -9px; left: 50%; transform: translateX(-50%) rotate(-3deg); white-space: nowrap; font: 800 10px Nunito, sans-serif; font-style: normal; color: #fff; background: var(--ink); border-radius: 6px; padding: 1px 6px; }
+
+/* 3: a heritage paper menu, cream and maroon, dish and price joined by a dotted leader. */
+.prep .heritage { margin: 2px 0 0; font: 700 14px Kalam, cursive; color: #8f3b4b; } .prep .heritage i { font-style: normal; }
+.stage-3 .menu-look { padding: 10px 12px; background: #fbf3e2; border: 3px double #8f3b4b; outline: 1.5px solid #8f3b4b; outline-offset: 3px; border-radius: 2px; }
+.stage-3 .menu-look h3 { color: #8f3b4b; text-align: center; font-size: 18px; }
+.stage-3 .dish-chips { grid-template-columns: 1fr; gap: 2px; }
+.stage-3 .dish-chip { flex-direction: row; gap: 8px; padding: 3px 8px; border: 0; border-radius: 6px; background: transparent; font: 700 14px Kalam, cursive; text-align: left; }
+.stage-3 .dish-chip img { width: 32px; height: 32px; }
+.stage-3 .dish-chip span { flex: none; }
+.stage-3 .dish-chip .dish-price { order: 2; color: #8f3b4b; font-size: 15px; }
+.stage-3 .dish-chip::after { content: ""; order: 1; flex: 1; border-bottom: 2px dotted rgba(143,59,75,.45); margin-bottom: 4px; align-self: flex-end; }
+.stage-3 .dish-chip small { order: 3; }
+.stage-3 .dish-chip.on { background: rgba(143,59,75,.12); box-shadow: inset 3px 0 0 #8f3b4b; }
+
+/* Numbered order stubs: a little torn ticket clipped to each table's tag. */
+.stub { position: absolute; right: -14px; bottom: -11px; font: 800 10px Nunito, sans-serif; font-style: normal; color: var(--ink); background: #fff8de; border: 1.5px solid var(--ink); border-left-style: dashed; border-radius: 2px 4px 4px 2px; padding: 0 4px; transform: rotate(6deg); pointer-events: none; }
+.bill-tag, .serve-tag, .order-tag, .cook-chip { overflow: visible; }

@@ -164,7 +164,7 @@ export class Hud {
   /** The morning card. Calls `onOpen` with the plan when the player opens the doors. */
   morningPrep(s: GameState, onOpen: (prep: Prep) => void): void {
     let prep = autoPrep(s);
-    this.dialog.card(`<div class="prep">${prepCard(s, prep)}</div>`, [{ label: "Open at 10 AM", onChoose: () => onOpen(prep) }]);
+    this.dialog.card(`<div class="prep stage-${s.stage}">${prepCard(s, prep)}</div>`, [{ label: "Open at 10 AM", onChoose: () => onOpen(prep) }]);
     const body = this.root.querySelector<HTMLElement>(".dialog-backdrop .prep");
     if (!body) return;
     const redraw = () => { body.innerHTML = prepCard(s, prep); };

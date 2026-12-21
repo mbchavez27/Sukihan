@@ -3,7 +3,7 @@ import { foodImg } from "@/features/food-art";
 import { LINES } from "@/features/dialogue";
 import {
   MAX_SKILL, PALENGKE_COST, PRICE_LEVELS, dateOf, dayNote, monthName, REQUEST_INFO, chefClassCost, expectedTomorrow, isTired, menuAverages, platesAvailable, specialBoost, suggestedPlates,
-  type Chef, type DayResult, type GameState, type Prep, type ServiceRequest,
+  type Chef, type DayResult, type GameState, type Prep, type ServiceRequest, type StageLevel,
 } from "@/features/restaurant";
 import { peso, signedPeso } from "@/lib/format";
 import { esc, icon, meter } from "./components/html";
@@ -48,6 +48,19 @@ export function kitchenPanel(s: GameState, dayRunning: boolean): string {
     "You don't cook. Your chefs do.");
 }
 
+/**
+ * How the special board looks at each stage, after the eateries people know: cardboard price signs
+ * at a turo-turo stall, the carinderia chalkboard, a bright counter menu board, a heritage paper menu.
+ */
+const MENU_LOOKS: Readonly<Record<StageLevel, { readonly title: string; readonly sprite: number; readonly valueMeal: boolean; readonly heritage: boolean }>> = {
+  0: { title: "Ulam ngayon", sprite: 44, valueMeal: false, heritage: false },
+  1: { title: "Ulam ngayon", sprite: 44, valueMeal: false, heritage: false },
+  2: { title: "Today's special", sprite: 64, valueMeal: true, heritage: false },
+  3: { title: "Chef's special", sprite: 48, valueMeal: false, heritage: true },
+};
+/** Special with rice and a drink, a little off: just a label on the board, the bill doesn't change. */
+const valueMealPrice = (dishPrice: number): number => Math.round((dishPrice + 45) * 0.9 / 5) * 5;
+
 /** The morning card: today's special, where to buy, how much to cook, who works. */
 export function prepCard(s: GameState, prep: Prep): string {
   const guests = Math.round(expectedTomorrow(s, prep.special, prep.price));
@@ -55,9 +68,12 @@ export function prepCard(s: GameState, prep: Prep): string {
     ? `<p class="forecast bad"><b>Typhoon ${esc(s.forecast.name)} today.</b> Most people will stay home. Cook less!</p>`
     : `<p class="forecast">Sunny. About <b>${guests}</b> hungry people today.</p>`;
   const note = dayNote(s.day + 1);
+  const look = MENU_LOOKS[s.stage];
   const specials = s.dishes.map((id) => {
     const tired = id === s.lastSpecial && s.specialStreak >= 1;
-    return `<button class="dish-chip ${prep.special === id ? "on" : ""}" data-prep="special" data-dish="${id}" aria-pressed="${prep.special === id}">${foodImg(id, 48)}<span>${esc(getDish(id).name)}</span>${tired ? "<small>again?</small>" : ""}</button>`;
+    const dish = getDish(id), on = prep.special === id;
+    const meal = on && look.valueMeal ? `<em class="value-meal">Value meal ${peso(valueMealPrice(dish.price))}</em>` : "";
+    return `<button class="dish-chip ${on ? "on" : ""}" data-prep="special" data-dish="${id}" aria-pressed="${on}">${foodImg(id, look.sprite)}<span>${esc(dish.name)}</span><i class="dish-price">${peso(dish.price)}</i>${meal}${tired ? "<small>again?</small>" : ""}</button>`;
   }).join("");
   const price = prep.price ?? s.priceLevel;
   const prices = (Object.keys(PRICE_LEVELS) as Array<keyof typeof PRICE_LEVELS>).map((k) =>
@@ -69,8 +85,8 @@ export function prepCard(s: GameState, prep: Prep): string {
   const cost = Math.round(prep.plates * menuAverages(s).cost * (market === "palengke" ? PALENGKE_COST : 1));
   const suggestion = Math.min(suggestedPlates(s, prep.special, prep.price), max);
   return `
-    <h2>Good morning!</h2><p class="prep-date"><b>${esc(dateOf(s.day + 1).long)}</b> · Day ${s.day + 1}</p><p class="greeting">${esc(dayLine(LINES.morning, s.day))}</p>${weather}${note ? `<p class="day-note">${esc(note)}</p>` : ""}
-    <h3>Today's special</h3><div class="dish-chips">${specials}</div>${boredom}
+    <h2>Good morning!</h2><p class="prep-date"><b>${esc(dateOf(s.day + 1).long)}</b> · Day ${s.day + 1}</p>${look.heritage ? `<p class="heritage"><i>${esc(s.brand)}</i> · Est. ${dateOf(1).year}</p>` : ""}<p class="greeting">${esc(dayLine(LINES.morning, s.day))}</p>${weather}${note ? `<p class="day-note">${esc(note)}</p>` : ""}
+    <div class="menu-look"><h3>${look.title}</h3><div class="dish-chips">${specials}</div></div>${boredom}
     <h3>Prices</h3><div class="prices">${prices}</div>
     <h3>Buy ingredients at</h3>
     <div class="markets">

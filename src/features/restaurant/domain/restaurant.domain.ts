@@ -4,6 +4,7 @@ import { clamp } from "@/lib/format";
 import type { GameState, Limit, Mood } from "../state/game-state";
 import { getDecor } from "./decor";
 import { stageOf } from "./stages";
+import { getUpgrade } from "./upgrades.domain";
 
 export const SEATS_PER_TABLE = 4;
 /** How many times a seat fills in a day. */
@@ -16,6 +17,8 @@ export const MEALS_PER_SERVER = 72;
 export const DEMAND_SCALE = 1.6;
 /** Customers order rice and drinks too, so the bill beats the dish price. */
 export const BILL_MARKUP = 1.25;
+/** All the rice you can eat makes every plate feel more generous. */
+export const UNLI_TASTE = 0.04;
 
 export const WAGES = { helperCook: 400, server: 500, cleaner: 400, headChef: 1500, sommelier: 1200 } as const;
 /** Premium ingredients cost this much more per plate. */
@@ -56,14 +59,15 @@ export function menuAverages(s: GameState): { price: number; cost: number; appea
 export const averageBill = (s: GameState): number => Math.round(menuAverages(s).price * BILL_MARKUP * (s.upgrades.includes("qr") ? 1.04 : 1));
 
 export function dailyWages(s: GameState): number {
-  return (s.stoves - 1) * WAGES.helperCook + s.servers * WAGES.server + s.cleaners * WAGES.cleaner + (s.headChef ? WAGES.headChef : 0) + (s.sommelier ? WAGES.sommelier : 0) + (s.upgrades.includes("host") ? 450 : 0) + (s.upgrades.includes("guard") ? 550 : 0);
+  return (s.stoves - 1) * WAGES.helperCook + s.servers * WAGES.server + s.cleaners * WAGES.cleaner + (s.headChef ? WAGES.headChef : 0) + (s.sommelier ? WAGES.sommelier : 0)
+    + s.upgrades.reduce((sum, id) => sum + getUpgrade(id).dailyCost, 0);
 }
 
 export const decorPoints = (s: GameState): number => s.decor.reduce((sum, id) => sum + getDecor(id).points, 0) + (s.upgrades.includes("karaoke") ? 3 : 0);
 
 export function tasteScore(s: GameState): number {
   const variety = Math.min(0.15, Math.max(0, s.dishes.length - 3) * 0.03);
-  return clamp(0.35 + (menuAverages(s).appeal - 0.97) * 1.2 + s.gearLevel * 0.1 + (s.headChef ? 0.15 : 0) + (s.premiumIngredients ? 0.1 : 0) + variety + chefTaste(s), 0, 1);
+  return clamp(0.35 + (menuAverages(s).appeal - 0.97) * 1.2 + s.gearLevel * 0.1 + (s.headChef ? 0.15 : 0) + (s.premiumIngredients ? 0.1 : 0) + (s.upgrades.includes("unli") ? UNLI_TASTE : 0) + variety + chefTaste(s), 0, 1);
 }
 
 /** How the five mood parts come out for a day with this many customers. */

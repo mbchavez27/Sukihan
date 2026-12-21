@@ -47,4 +47,23 @@ describe("HostStand", () => {
     h.resize([4, 2]);
     expect(h.tables.map((t) => t.kind)).toEqual(["taken", "free"]);
   });
+
+  it("hands each seated party the next order stub, from 1 every morning", () => {
+    const h = new HostStand([4, 4, 4]);
+    h.seat(10, 2, 0, "you");
+    h.seat(11, 2, 1, "staff");
+    expect([h.stubOf(10), h.stubOf(11), h.stubOf(99)]).toEqual([1, 2, undefined]);
+    expect(h.seat(12, 9, 2, "you")).toBe(false);
+    expect(h.stubOf(12)).toBeUndefined();
+    h.reset();
+    h.seat(20, 2, 0, "you");
+    expect(h.stubOf(20)).toBe(1);
+  });
+
+  it("goes on from the last stub when a day is picked up after a reload", () => {
+    const h = new HostStand([4]);
+    h.reset({ seatedByYou: 5, seatedByStaff: 2, clearedByYou: 0, orderedByYou: 0, servedByYou: 0, billedByYou: 0, walkedOut: 0 });
+    h.seat(1, 2, 0, "you");
+    expect(h.stubOf(1)).toBe(8);
+  });
 });

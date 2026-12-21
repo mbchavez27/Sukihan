@@ -62,6 +62,8 @@ test("you seat a group, take their order, serve the food and collect the bill", 
   // They eat, ask for the bill, and the money lands the moment you tap.
   const bill = page.getByRole("button", { name: /^Collect the bill/ }).first();
   for (let i = 0; i < 80 && !(await bill.isVisible()); i++) await page.clock.runFor(200);
+  // Like a counter's numbered order stub: the first group seated today is stub 1.
+  await expect(bill).toHaveAttribute("aria-label", /, stub 1$/);
   const cash = page.locator("#hud-cash");
   const before = await cash.textContent();
   await bill.dispatchEvent("click");

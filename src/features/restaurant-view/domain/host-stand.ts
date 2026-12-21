@@ -25,6 +25,8 @@ const FREE: TableState = { kind: "free" };
 export class HostStand {
   private states: TableState[];
   private counts = { seatedByYou: 0, seatedByStaff: 0, clearedByYou: 0, orderedByYou: 0, servedByYou: 0, billedByYou: 0, walkedOut: 0 };
+  /** Each seated party's numbered order stub, counted from 1 every day. */
+  private stubs = new Map<number, number>();
 
   constructor(private capacities: ReadonlyArray<number>) {
     this.states = capacities.map(() => FREE);
@@ -52,6 +54,8 @@ export class HostStand {
     if (!this.fits(table, size)) return false;
     this.states[table] = { kind: "taken", party };
     if (by === "you") this.counts.seatedByYou += 1; else this.counts.seatedByStaff += 1;
+    // Every seating hands out the next stub, so the count of seatings is the last stub given.
+    this.stubs.set(party, this.counts.seatedByYou + this.counts.seatedByStaff);
     return true;
   }
 
@@ -71,6 +75,9 @@ export class HostStand {
     if (by === "you") this.counts.clearedByYou += 1;
     return true;
   }
+
+  /** The order stub a party got when it sat down, if it has sat down today. */
+  stubOf(party: number): number | undefined { return this.stubs.get(party); }
 
   walkout(people: number): void { this.counts.walkedOut += people; }
 
@@ -93,10 +100,13 @@ export class HostStand {
     this.states = capacities.map((_, i) => this.states[i] ?? FREE);
   }
 
-  /** A fresh morning: every table clean, counts back to zero. */
-  /** Empties every table. `stats` carries over the tally of a day picked up after a reload. */
+  /**
+   * A fresh morning: every table clean, counts and stubs back to zero. `stats` carries over the
+   * tally of a day picked up after a reload, so stubs go on from the last one given.
+   */
   reset(stats?: HostStats): void {
     this.states = this.capacities.map(() => FREE);
+    this.stubs.clear();
     this.counts = stats ? { ...stats } : { seatedByYou: 0, seatedByStaff: 0, clearedByYou: 0, orderedByYou: 0, servedByYou: 0, billedByYou: 0, walkedOut: 0 };
   }
 }
