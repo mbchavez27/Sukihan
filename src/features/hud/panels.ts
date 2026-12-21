@@ -6,10 +6,12 @@ import { CITIES, getCity, marketSize, type CityId } from "@/features/game-data";
 import {
   ALL_CITIES, GOALS, MAX_SPOONS, MAX_TRAINING, REGION_UNLOCKS, SPOON_GUIDE, branchRoyalty, currentGoal, franchiseCost, franchiseStatus,
   franchiseUnlocked, shopItems, spoonCheck, stageOf, totalRoyalties, trainingCost,
-  type Deal, type DayResult, type GameState, type Inspection, type ItemKey, type Problem, type ShopItem, type ShopTab,
+  type Deal, type DayResult, type GameState, type Mood, type Inspection, type ItemKey, type Problem, type ShopItem, type ShopTab,
 } from "@/features/restaurant";
 import { peso, signedPeso } from "@/lib/format";
 import { esc, icon, meter, stars } from "./components/html";
+import { dishBadges, moodBreakdown, paybackPlates, reachableDishes, type MoodBreakdown } from "./domain/explain";
+import { badgeTags } from "./manager";
 
 export const TAB_LABELS: Readonly<Record<ShopTab, string>> = { tables: "Tables", kitchen: "Kitchen", staff: "Staff", menu: "Menu", decor: "Decor" };
 
@@ -36,8 +38,10 @@ function itemCard(s: GameState, item: ShopItem, highlight: boolean): string {
   const letGo = item.canLetGo ? `<button class="link-btn" data-action="let-go" data-role="${item.key}">Let one go</button>` : "";
   const dish = item.key.startsWith("dish:") ? item.key.slice(5) : undefined;
   const art = dish && isDishId(dish) ? `<span class="item-art">${foodImg(dish, 48)}</span>` : "";
+  const badges = dish && isDishId(dish) ? badgeTags(dish, dishBadges(s, reachableDishes(s))) : "";
+  const payback = dish && isDishId(dish) && item.status === "available" && item.price > 0 ? `<small>Pays for itself after about ${paybackPlates(s, dish)} plates</small>` : "";
   return `<div class="item ${item.status} ${highlight ? "highlight" : ""}" id="item-${item.key.replace(":", "-")}">
-    ${art}<div class="grow"><b>${esc(item.name)}${item.count ? ` <span class="count">${item.count}</span>` : ""}</b><small>${esc(item.effect)}${daily}</small>${note}${letGo}</div>
+    ${art}<div class="grow"><b>${esc(item.name)}${item.count ? ` <span class="count">${item.count}</span>` : ""}</b><small>${esc(item.effect)}${daily}</small>${badges ? `<span class="badges">${badges}</span>` : ""}${payback}${note}${letGo}</div>
     ${action}</div>`;
 }
 
@@ -201,6 +205,34 @@ export function inspectionCard(i: Inspection): string {
     : `<div class="reveal"><div class="spoon big" aria-hidden="true"></div><h2>Not this time</h2><p>The inspector left without a word.</p><p class="tip"><b>Their notes:</b> ${esc(i.reason ?? "Something was off.")}</p><p class="hint">You can invite them again in 3 days.</p></div>`;
 }
 
+/** Above this, a part isn't worth nagging about. */
+const GOOD_ENOUGH = 0.8;
+
+/** Five bars, one per thing customers care about, labelled with how much of the stars each is worth. */
+function moodBars(b: MoodBreakdown): string {
+  return `<div class="bars mood-bars">${b.parts.map((p) => `<div class="bar-row ${p.value >= 0.75 ? "met" : ""} ${p === b.weakest && p.value < GOOD_ENOUGH ? "weakest" : ""}"><span>${p.label}<small>${Math.round(p.weight * 100)}%</small></span>
+    <span class="bar"><i style="width:${Math.round(p.value * 100)}%"></i></span><b>${Math.round(p.value * 100)}%</b></div>`).join("")}</div>`;
+}
+
+/** Why the stars are what they are: the five parts and what to do about the weakest. */
+export function moodPanel(s: GameState): string {
+  const last = s.history.at(-1);
+  if (!last) return sheet("Your stars", '<p class="big-line">After your first day, this shows what customers liked and what to fix.</p>');
+  const b = moodBreakdown(last.mood);
+  return sheet("Your stars", `<p class="hint">Customers rate five things. Yesterday added up to <b>${b.stars.toFixed(1)} ★</b>, and your stars move a little toward that every day.</p>
+    ${moodBars(b)}
+    ${b.weakest.value < GOOD_ENOUGH ? `<div class="todo"><b>Fix first: ${esc(b.weakest.label)}</b><p>${esc(b.weakest.fix)}</p>
+      <button class="btn primary" data-action="open-shop" data-tab="${b.weakest.shop.tab}" ${b.weakest.shop.item ? `data-item="${b.weakest.shop.item}"` : ""}>Show me</button></div>`
+      : '<p class="tip good"><b>Customers are happy all round.</b> Keep it up!</p>'}`,
+    `${stars(s.rating)} ${s.rating.toFixed(1)} now`);
+}
+
+/** The compact version for the end-of-day card. */
+function whyStars(m: Mood): string {
+  const b = moodBreakdown(m);
+  return `<details class="why-stars"><summary>Why ${b.stars.toFixed(1)} ★ today?</summary>${moodBars(b)}${b.weakest.value < GOOD_ENOUGH ? `<p class="hint"><b>Weakest: ${esc(b.weakest.label)}.</b> ${esc(b.weakest.fix)}</p>` : ""}</details>`;
+}
+
 export function summaryCard(r: DayResult, problem: Problem | undefined): string {
   const mishap = r.mishap?.kind === "typhoon" ? `<p class="mishap">Typhoon ${esc(r.mishap.name)} kept most people home.</p>`
     : r.mishap?.kind === "health-fine" ? `<p class="mishap">A health inspector fined you ${peso(r.mishap.fine)} for the mess, and word got around.</p>` : "";
@@ -217,6 +249,7 @@ export function summaryCard(r: DayResult, problem: Problem | undefined): string 
       <div class="ledger total"><span>Profit</span><b class="${r.profit < 0 ? "bad" : "money"}">${signedPeso(r.profit)}</b></div>
       <div class="deltas"><span>${stars(r.ratingAfter)} ${r.ratingAfter.toFixed(1)} <em class="${starsDelta >= 0 ? "money" : "bad"}">${starsDelta >= 0 ? "▲" : "▼"}${Math.abs(starsDelta).toFixed(1)}</em></span>
         <span class="fame-inline">${icon("fame")} ${Math.round(r.fameAfter)} fame <em class="${fameDelta >= 0 ? "money" : "bad"}">${fameDelta >= 0 ? "▲" : "▼"}${Math.abs(Math.round(fameDelta))}</em></span></div>
+      ${whyStars(r.mood)}
       ${problem ? `<p class="tip ${problem.good ? "good" : ""}"><b>${problem.good ? "Good news:" : "Tip:"}</b> ${esc(problem.tip)}</p>` : `<p class="tip"><b>Nice!</b> ${esc(say("niceDay"))}</p>`}
     </div>`;
 }

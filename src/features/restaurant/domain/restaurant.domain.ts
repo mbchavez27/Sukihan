@@ -1,5 +1,5 @@
 import { chefTaste, workingStoves } from "./chefs.domain";
-import { getDish } from "@/features/game-data";
+import { getDish, type DishId } from "@/features/game-data";
 import { clamp } from "@/lib/format";
 import type { GameState, Limit, Mood } from "../state/game-state";
 import { getDecor } from "./decor";
@@ -55,6 +55,12 @@ export function menuAverages(s: GameState): { price: number; cost: number; appea
     appeal: dishes.reduce((a, d) => a + d.appeal, 0) / n,
   };
 }
+
+/** What one plate of a dish earns after ingredients. */
+export const dishProfit = (s: GameState, id: DishId): number => {
+  const d = getDish(id);
+  return Math.round(d.price - d.cost * (s.premiumIngredients ? PREMIUM_COST_FACTOR : 1));
+};
 
 export const averageBill = (s: GameState): number => Math.round(menuAverages(s).price * BILL_MARKUP * (s.upgrades.includes("qr") ? 1.04 : 1));
 

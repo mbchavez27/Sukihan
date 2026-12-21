@@ -83,8 +83,13 @@ test("the morning prep lets you pick a special, a market and how much to cook", 
   await page.getByRole("button", { name: "Open for business" }).click();
   await expect(page.getByRole("heading", { name: "Good morning!" })).toBeVisible();
   await expect(page.getByText("Monday, January 4")).toBeVisible();
-  await page.getByRole("button", { name: "Tapsilog" }).click();
-  await expect(page.getByRole("button", { name: "Tapsilog" })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: /^Tapsilog/ }).click();
+  await expect(page.getByRole("button", { name: /^Tapsilog/ })).toHaveAttribute("aria-pressed", "true");
+  // Each heading has a "?" that explains it with today's numbers.
+  await page.getByRole("button", { name: "Why? Palengke or supplier" }).click();
+  await expect(page.locator("#why-market")).toContainText("You save ₱");
+  await page.getByRole("button", { name: "Why? Prices" }).click();
+  await expect(page.locator("#why-price")).toContainText("Mura: about");
   await page.getByRole("button", { name: /^Supplier/ }).click();
   const plates = page.locator(".stepper output b");
   const before = Number(await plates.textContent());
@@ -166,4 +171,16 @@ test("the chika note can be closed, and fades by itself after a few seconds", as
   // Jump the clock (fires the fade timer) instead of drawing 9 seconds of 3D frames.
   await page.clock.fastForward(9_000);
   await expect(chika).toBeHidden();
+});
+
+test("tapping the stars explains what customers liked and what to fix", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "New game" }).click();
+  await page.getByLabel("Name your restaurant").fill("Stars Test");
+  await page.getByRole("button", { name: "Open the stall" }).click();
+  await page.getByRole("button", { name: "Open for business" }).click();
+  await page.getByRole("button", { name: "Open at 10 AM" }).click();
+  await page.getByRole("button", { name: "Pause" }).click();
+  await page.getByRole("button", { name: "Why these stars?" }).click();
+  await expect(page.getByRole("region", { name: "Your stars" })).toContainText("After your first day");
 });

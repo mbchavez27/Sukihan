@@ -1,7 +1,7 @@
 import { CHIKA_SHOW_MS } from "@/config/constants";
 import { isCityId, type CityId } from "@/features/game-data";
 import {
-  ALL_CITIES, MAX_SPOONS, bookInspector, daysLeft, buy, currentGoal, franchiseUnlocked, isItemKey, letGo, openFranchise, spoonCheck, stageOf,
+  ALL_CITIES, MAX_SPOONS, isShopTab, bookInspector, daysLeft, buy, currentGoal, franchiseUnlocked, isItemKey, letGo, openFranchise, spoonCheck, stageOf,
   trainFranchisees, callBack, restChef, trainChef, autoPrep, dateOf,
   type CommandResult, type GameState, type ItemKey, type NewsItem, type Prep, type Problem, type ShopTab, type Speed,
 } from "@/features/restaurant";
@@ -12,7 +12,8 @@ import { MainMenu } from "./components/main-menu";
 import { confetti } from "./components/confetti";
 import { esc, icon, stars } from "./components/html";
 import { coachTarget } from "./domain/coach";
-import { BILI_TABS, cityPanel, franchisePanel, hubOf, isBiliTab, kusinaPanel, negosyoPanel, type BiliTab, type KusinaTab, type NegosyoTab } from "./panels";
+import type { WhyId } from "./domain/explain";
+import { BILI_TABS, cityPanel, franchisePanel, hubOf, isBiliTab, kusinaPanel, moodPanel, negosyoPanel, type BiliTab, type KusinaTab, type NegosyoTab } from "./panels";
 
 type Command = (s: GameState) => CommandResult | void;
 export type View = "restaurant" | "map";
@@ -52,6 +53,7 @@ type Sheet =
   | { readonly kind: "negosyo"; readonly tab: NegosyoTab; readonly bili: BiliTab; readonly highlight?: ItemKey }
   | { readonly kind: "franchise" }
   | { readonly kind: "calendar" }
+  | { readonly kind: "mood" }
   | { readonly kind: "city"; readonly city: CityId };
 
 const SPEED_BUTTONS: ReadonlyArray<readonly [Speed, "pause" | "play" | "fast", string]> = [[0, "pause", "Pause"], [1, "play", "Play"], [2, "fast", "Fast"]];
@@ -200,14 +202,22 @@ export class Hud {
   /** The morning card. Calls `onOpen` with the plan when the player opens the doors. */
   morningPrep(s: GameState, onOpen: (prep: Prep) => void): void {
     let prep = autoPrep(s);
-    this.dialog.card(`<div class="prep stage-${s.stage}">${prepCard(s, prep)}</div>`, [{ label: "Open at 10 AM", onChoose: () => onOpen(prep) }]);
+    const open = new Set<WhyId>();
+    this.dialog.card(`<div class="prep stage-${s.stage}">${prepCard(s, prep, open)}</div>`, [{ label: "Open at 10 AM", onChoose: () => onOpen(prep) }]);
     const body = this.root.querySelector<HTMLElement>(".dialog-backdrop .prep");
     if (!body) return;
-    const redraw = () => { body.innerHTML = prepCard(s, prep); };
+    const redraw = () => { body.innerHTML = prepCard(s, prep, open); };
     body.addEventListener("change", (e) => { const t = e.target; if (t instanceof HTMLInputElement && t.dataset.prep === "auto") s.autoPrep = t.checked; });
     body.addEventListener("click", (e) => {
-      const t = (e.target as HTMLElement).closest<HTMLElement>("[data-prep], [data-action]");
+      const t = (e.target as HTMLElement).closest<HTMLElement>("[data-prep], [data-action], [data-why]");
       if (!t) return;
+      const why = t.dataset.why;
+      if (why === "special" || why === "price" || why === "market" || why === "plates") {
+        if (!open.delete(why)) open.add(why);
+        redraw();
+        body.querySelector<HTMLElement>(`[data-why="${why}"]`)?.focus();
+        return;
+      }
       if (t.dataset.prep && t.dataset.prep !== "auto") { prep = updatePrep(s, prep, t.dataset); redraw(); }
       // Chef buttons run through the normal command path first; redraw after it.
       else if (t.dataset.action) setTimeout(redraw, 0);
@@ -329,6 +339,7 @@ export class Hud {
         }
         case "franchise": return franchisePanel(s);
         case "calendar": return calendarPanel(s);
+        case "mood": return moodPanel(s);
         case "city": return cityPanel(s, sh.city);
       }
     })();
@@ -355,6 +366,7 @@ export class Hud {
         if (want === "news") return this.openNegosyo("chika");
         if (want === "spoons") return this.openNegosyo("spoons");
         if (want === "calendar") return this.setSheet({ kind: "calendar" });
+        if (want === "mood") return this.setSheet({ kind: "mood" });
         return;
       }
       case "open-map": this.showView("map"); return this.setSheet({ kind: "franchise" });
@@ -381,6 +393,7 @@ export class Hud {
       case "mute": { const s = this.host.state(); if (s) this.host.setMuted(!s.muted); return; }
       case "pixel": { const s = this.host.state(); if (s) this.host.setPixelArt(!s.pixelArt); return; }
       case "ayos": return this.host.arrange({ kind: "open" });
+      case "open-shop": { const tab = d.tab, item = d.item; if (tab && isShopTab(tab)) this.openShop(tab, item && isItemKey(item) ? item : undefined); return; }
       case "ayos-move": return this.host.arrange({ kind: "nudge", dc: Number(d.dc), dr: Number(d.dr) });
       case "ayos-reset": return this.host.arrange({ kind: "reset" });
       case "ayos-done": return this.host.arrange({ kind: "done" });
@@ -401,7 +414,7 @@ function skeleton(): string {
   return `
   <div class="hud-top">
     <div class="hud-card brand-card"><b id="hud-brand"></b>
-      <div class="status-row"><span id="hud-stars" class="stars-row"></span><span class="fame-chip" title="Fame: how many people know you">${icon("fame")}<b id="hud-fame"></b><span class="sr-only">fame</span></span></div>
+      <div class="status-row"><button id="hud-stars" class="stars-row" data-action="sheet" data-sheet="mood" aria-label="Why these stars?"></button><span class="fame-chip" title="Fame: how many people know you">${icon("fame")}<b id="hud-fame"></b><span class="sr-only">fame</span></span></div>
       <button id="hud-place" class="date-btn" data-action="sheet" data-sheet="calendar" aria-label="Open the calendar"></button>
       <i class="banderitas" aria-hidden="true"></i></div>
     <div class="hud-card goal-card" id="hud-goal" aria-live="polite"></div>

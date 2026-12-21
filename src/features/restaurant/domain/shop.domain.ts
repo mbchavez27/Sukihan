@@ -3,7 +3,7 @@ import { DISHES, getDish, isDishId, type DishId } from "@/features/game-data";
 import { peso } from "@/lib/format";
 import { addNews, type GameState } from "../state/game-state";
 import { DECOR, getDecor, isDecorId, type DecorId } from "./decor";
-import { MEALS_PER_SERVER, MEALS_PER_STOVE, SEATS_PER_TABLE, SEAT_TURNS, WAGES } from "./restaurant.domain";
+import { MEALS_PER_SERVER, MEALS_PER_STOVE, SEATS_PER_TABLE, SEAT_TURNS, WAGES, dishProfit } from "./restaurant.domain";
 import { UPGRADES, hasUpgrade, isUpgradeId, type UpgradeId } from "./upgrades.domain";
 import { LAST_STAGE, STAGES, stageOf, type StageLevel } from "./stages";
 import { roomForTable, settleFloor, tablesThatFit } from "./floor.domain";
@@ -100,7 +100,8 @@ function menuItems(s: GameState): ShopItem[] {
     // The signature steak is a Golden Spoon reward: it appears after the second spoon.
     const spoonLocked = !!d.spoonOnly && s.spoons < 2;
     const stageLocked = s.stage < d.minStage;
-    return { key: `dish:${d.id}`, tab: "menu", name: d.name, effect: owned ? `On the menu · ${peso(d.price)} a plate` : `+${d.fame} fame · sells for ${peso(d.price)}`,
+    const profit = `${peso(dishProfit(s, d.id))} profit a plate`;
+    return { key: `dish:${d.id}`, tab: "menu", name: d.name, effect: owned ? `On the menu · ${peso(d.price)}, ${profit}` : `Sells for ${peso(d.price)}, ${profit} · +${d.fame} fame`,
       price: d.recipeCost, dailyCost: 0, status: owned ? "owned" : spoonLocked || stageLocked ? "locked" : "available",
       lockedReason: spoonLocked ? "Needs 2 Golden Spoons" : stageLocked ? needsStage(d.minStage as StageLevel) : undefined };
   }).filter((i) => !(i.key === "dish:steak" && s.spoons < 1));

@@ -8,6 +8,7 @@ import {
 import { peso, signedPeso } from "@/lib/format";
 import { esc, icon, meter } from "./components/html";
 import { sheet } from "./panels";
+import { dishBadges, whyMarket, whyPlates, whyPrice, whySpecial, type DishBadges, type WhyId } from "./domain/explain";
 
 /** 10 AM to 10 PM: turns how far into the day we are into a clock time like "12:40 PM". */
 export function clockTime(progress: number): string {
@@ -61,19 +62,25 @@ const MENU_LOOKS: Readonly<Record<StageLevel, { readonly title: string; readonly
 /** Special with rice and a drink, a little off: just a label on the board, the bill doesn't change. */
 const valueMealPrice = (dishPrice: number): number => Math.round((dishPrice + 45) * 0.9 / 5) * 5;
 
-/** The morning card: today's special, where to buy, how much to cook, who works. */
-export function prepCard(s: GameState, prep: Prep): string {
+/** A small "?" by a heading that opens a plain-words answer underneath. */
+const whyBtn = (id: WhyId, topic: string, open: ReadonlySet<WhyId>) =>
+  `<button class="why-btn" data-why="${id}" aria-expanded="${open.has(id)}" aria-controls="why-${id}" aria-label="Why? ${topic}">?</button>`;
+const whyText = (id: WhyId, html: string, open: ReadonlySet<WhyId>) => `<div class="why-text" id="why-${id}" ${open.has(id) ? "" : "hidden"}>${html}</div>`;
+
+/** The morning card: today's special, where to buy, how much to cook, who works. `open` lists the "?" answers showing. */
+export function prepCard(s: GameState, prep: Prep, open: ReadonlySet<WhyId> = new Set()): string {
   const guests = Math.round(expectedTomorrow(s, prep.special, prep.price));
   const weather = s.forecast?.kind === "typhoon"
     ? `<p class="forecast bad"><b>Typhoon ${esc(s.forecast.name)} today.</b> Most people will stay home. Cook less!</p>`
     : `<p class="forecast">Sunny. About <b>${guests}</b> hungry people today.</p>`;
   const note = dayNote(s.day + 1);
   const look = MENU_LOOKS[s.stage];
+  const badges = dishBadges(s, s.dishes);
   const specials = s.dishes.map((id) => {
     const tired = id === s.lastSpecial && s.specialStreak >= 1;
     const dish = getDish(id), on = prep.special === id;
     const meal = on && look.valueMeal ? `<em class="value-meal">Value meal ${peso(valueMealPrice(dish.price))}</em>` : "";
-    return `<button class="dish-chip ${on ? "on" : ""}" data-prep="special" data-dish="${id}" aria-pressed="${on}">${foodImg(id, look.sprite)}<span>${esc(dish.name)}</span><i class="dish-price">${peso(dish.price)}</i>${meal}${tired ? "<small>again?</small>" : ""}</button>`;
+    return `<button class="dish-chip ${on ? "on" : ""}" data-prep="special" data-dish="${id}" aria-pressed="${on}">${foodImg(id, look.sprite)}<span>${esc(dish.name)}</span><i class="dish-price">${peso(dish.price)}</i>${meal}${tired ? "<small>again?</small>" : ""}${badgeTags(id, badges)}</button>`;
   }).join("");
   const price = prep.price ?? s.priceLevel;
   const prices = (Object.keys(PRICE_LEVELS) as Array<keyof typeof PRICE_LEVELS>).map((k) =>
@@ -86,14 +93,14 @@ export function prepCard(s: GameState, prep: Prep): string {
   const suggestion = Math.min(suggestedPlates(s, prep.special, prep.price), max);
   return `
     <h2>Good morning!</h2><p class="prep-date"><b>${esc(dateOf(s.day + 1).long)}</b> · Day ${s.day + 1}</p>${look.heritage ? `<p class="heritage"><i>${esc(s.brand)}</i> · Est. ${dateOf(1).year}</p>` : ""}<p class="greeting">${esc(dayLine(LINES.morning, s.day))}</p>${weather}${note ? `<p class="day-note">${esc(note)}</p>` : ""}
-    <div class="menu-look"><h3>${look.title}</h3><div class="dish-chips">${specials}</div></div>${boredom}
-    <h3>Prices</h3><div class="prices">${prices}</div>
-    <h3>Buy ingredients at</h3>
+    <div class="menu-look"><h3>${look.title}${whyBtn("special", "Today's special", open)}</h3>${whyText("special", `<p>${esc(whySpecial(s, prep))}</p>`, open)}<div class="dish-chips">${specials}</div></div>${boredom}
+    <h3>Prices${whyBtn("price", "Prices", open)}</h3>${whyText("price", `<ul>${whyPrice(s, prep).map((l) => `<li>${esc(l)}</li>`).join("")}</ul>`, open)}<div class="prices">${prices}</div>
+    <h3>Buy ingredients at${whyBtn("market", "Palengke or supplier", open)}</h3>${whyText("market", `<p>${esc(whyMarket(s, prep))}</p>`, open)}
     <div class="markets">
       <button class="market ${market === "palengke" ? "on" : ""}" data-prep="market" data-market="palengke" aria-pressed="${market === "palengke"}"><b>Palengke</b><small>Fresher & 20% cheaper, but only ${s.marketStock} plates' worth today</small></button>
       <button class="market ${market === "supplier" ? "on" : ""}" data-prep="market" data-market="supplier" aria-pressed="${market === "supplier"}"><b>Supplier</b><small>Delivered, always enough, costs more</small></button>
     </div>
-    <h3>Plates to cook</h3>
+    <h3>Plates to cook${whyBtn("plates", "Plates to cook", open)}</h3>${whyText("plates", `<p>${esc(whyPlates(s, prep))}</p>`, open)}
     <div class="stepper">
       <button class="btn" data-prep="plates" data-step="-10" aria-label="10 fewer plates">−10</button>
       <output aria-live="polite"><b>${prep.plates}</b><small>${peso(cost)}</small></output>
@@ -102,6 +109,11 @@ export function prepCard(s: GameState, prep: Prep): string {
     <p class="hint">Too few and you sell out. Too many and it goes to waste. <button class="link" data-prep="suggest">Use my guess (${suggestion})</button></p>
     ${s.chefs.length ? `<h3>Kitchen</h3>${chefRows(s, true)}` : ""}
     <label class="skip"><input type="checkbox" data-prep="auto" ${s.autoPrep ? "checked" : ""}> Prep automatically from now on</label>`;
+}
+
+/** Little tags on a dish: the best earner and the crowd favourite. */
+export function badgeTags(id: DishId, b: DishBadges): string {
+  return (b.bestProfit === id ? '<em class="dish-badge kita">Top kita</em>' : "") + (b.favourite === id ? '<em class="dish-badge fave">Paborito</em>' : "");
 }
 
 /** Applies one tap on the prep card. Pure: returns the new plan. */

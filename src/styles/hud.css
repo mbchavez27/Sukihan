@@ -693,7 +693,8 @@ i.pay { color: var(--leaf); } i.hol { color: var(--sili); }
 .map-view .panel-head h2 { font: 400 20px/1.1 var(--font-sign); color: var(--jeep-red); }
 
 /* The date is a small line of text; on touch screens its tap area reaches 44px without changing how it looks. */
-@media (pointer: coarse) { .date-btn { position: relative; } .date-btn::after { content: ""; position: absolute; inset: -14px -4px; } }
+/* Bigger touch areas that grow away from their neighbours: the date downward, the stars upward. */
+@media (pointer: coarse) { .date-btn, button.stars-row { position: relative; } .date-btn::after { content: ""; position: absolute; inset: -2px -4px -16px; } button.stars-row::after { content: ""; position: absolute; inset: -12px -4px -2px; } }
 
 /* ───────────────────────── Game feel ─────────────────────────
  * Ink outlines, sticker shadows, wobbly corners, small tilts and bouncy pop-ins on every interactive piece.
@@ -876,3 +877,34 @@ i.pay { color: var(--leaf); } i.hol { color: var(--sili); }
   .ayos-arrow[data-dc="1"] { grid-column: 4; }
   .ayos-actions { flex-direction: column; gap: 6px; }
 }
+
+/* ───────────────────────── Numbers that explain themselves ───────────────────────── */
+/* A "?" beside a heading opens a plain-words answer with today's numbers. */
+.why-btn { display: inline-grid; place-items: center; width: 24px; height: 24px; margin-left: 8px; padding: 0; vertical-align: middle; position: relative;
+  font: 900 13px/1 Nunito, sans-serif; color: var(--ink); background: var(--surface); border: var(--bw-sm) solid var(--ink); border-radius: 50%; box-shadow: 0 2px 0 var(--ink); cursor: pointer; }
+.why-btn::after { content: ""; position: absolute; inset: -10px; }
+.why-btn[aria-expanded="true"] { background: var(--turmeric); }
+.menu-look h3 .why-btn { margin-left: 10px; }
+.why-text { margin: 0 0 10px; padding: 10px 12px; font-size: 13px; line-height: 1.4; color: var(--text); background: var(--surface-2); border: var(--bw-sm) dashed var(--line-strong); border-radius: var(--r-sm); }
+.why-text[hidden] { display: none; }
+.why-text p { margin: 0; }
+.why-text ul { margin: 0; padding-left: 18px; }
+.why-text li + li { margin-top: 3px; }
+
+/* Best earner and crowd favourite. */
+.dish-badge { display: inline-block; margin: 2px 2px 0 0; padding: 1px 6px; font: 800 10px/1.4 Nunito, sans-serif; font-style: normal; border-radius: var(--r-pill); border: 1.5px solid var(--ink); }
+.dish-badge.kita { background: var(--coin); color: var(--ink); }
+.dish-badge.fave { background: var(--sili-50); color: var(--sili-600); }
+.item .badges { display: block; margin-top: 3px; }
+
+/* The stars, explained. */
+button.stars-row { background: none; border: 0; padding: 2px 4px; margin: -2px -4px; font: inherit; color: inherit; cursor: pointer; border-radius: var(--r-sm); text-align: left; }
+button.stars-row:hover { background: var(--surface-2); }
+.mood-bars .bar-row span:first-child small { display: block; font-size: 10px; font-weight: 700; color: var(--text-2); }
+.mood-bars .bar-row.weakest span:first-child { color: var(--sili); }
+.mood-bars .bar-row.weakest .bar i { background: var(--sili); }
+.why-stars { margin-top: 10px; padding: 8px 12px; background: var(--surface-2); border-radius: var(--r-sm); }
+.why-stars summary { font-weight: 800; cursor: pointer; min-height: 32px; display: flex; align-items: center; }
+.why-stars .hint { margin: 6px 0 0; }
+.todo p { margin: 4px 0 10px; }
+.mood-bars .bar-row { grid-template-columns: 74px minmax(0, 1fr) 62px; }
