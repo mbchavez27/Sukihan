@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buy, createGame, findItem, letGo, shopItems } from "@/features/restaurant";
+import { buy, createGame, findItem, letGo, shopItems, tablesThatFit } from "@/features/restaurant";
 
 describe("shop", () => {
   it("charges the price and applies the item", () => {
@@ -19,9 +19,9 @@ describe("shop", () => {
     expect(s.servers).toBe(0);
   });
 
-  it("caps tables by the size of the place and points to moving", () => {
+  it("caps tables by what fits on the floor and points to moving", () => {
     const s = createGame("T");
-    s.tables = 3;
+    s.tables = tablesThatFit(0);
     const table = findItem(s, "table");
     expect(table?.status).toBe("maxed");
     expect(table?.lockedReason).toContain("Carinderia");

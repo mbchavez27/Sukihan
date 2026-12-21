@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { seededRng } from "@/lib/rng";
-import { GOALS, claimGoals, closeDay, createGame, currentGoal, parseSave, planDay, topProblem } from "@/features/restaurant";
+import { GOALS, claimGoals, closeDay, createGame, currentGoal, parseSave, planDay, tablesThatFit, topProblem } from "@/features/restaurant";
 import { playBot } from "./playthrough";
 
 describe("topProblem", () => {
@@ -16,7 +16,7 @@ describe("topProblem", () => {
 
   it("points at moving somewhere bigger when the stall is full", () => {
     const s = createGame("T");
-    Object.assign(s, { fame: 200, tables: 3, stoves: 2, servers: 2 });
+    Object.assign(s, { fame: 400, tables: tablesThatFit(0), stoves: 2, servers: 4 });
     const p = topProblem(s, planDay(s, seededRng(3)));
     expect(p?.fix.kind === "shop" ? p.fix.item : undefined).toBe("space");
     expect(p?.tip).toContain("Carinderia");

@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { CSS2DObject, CSS2DRenderer } from "three/examples/jsm/renderers/CSS2DRenderer.js";
-import { dateOf, hasUpgrade, type DecorId, type GameState, type RequestKind, type StageLevel } from "@/features/restaurant";
+import { dateOf, floorFor, floorSpots, type DecorId, type FloorSpots, type GameState, type RequestKind, type StageLevel } from "@/features/restaurant";
 import { peso } from "@/lib/format";
 import type { Rng } from "@/lib/rng";
 import { ROAD_OFFSET, ROAD_WIDTH, layoutFor, seatsFor, type Layout } from "../domain/layout";
@@ -78,6 +78,8 @@ export class RestaurantScene {
   private keys = { room: "", tables: "", decor: "", staff: "" };
   private seats: ReturnType<typeof seatsFor> = [];
   private built = { tables: 0, stoves: 0 };
+  /** Where tables, stoves and floor decor stand, from the floor plan. */
+  private spots: FloorSpots = { tables: [], stoves: [], items: {} };
   private cooks: Walker[] = [];
   private servers: Walker[] = [];
   private cleaners: Walker[] = [];
@@ -181,13 +183,14 @@ export class RestaurantScene {
     }
     const layout = this.layout;
     if (!layout) return;
-    const tablesKey = `${s.tables}|${s.stoves}`;
-    if (tablesKey !== this.keys.tables) { this.keys.tables = tablesKey; this.buildFurniture(layout, s.tables, s.stoves, sameRoom); }
+    const plan = floorFor(s);
+    this.spots = floorSpots(plan);
+    const tablesKey = JSON.stringify([plan.tables, plan.stoves]);
+    if (tablesKey !== this.keys.tables) { this.keys.tables = tablesKey; this.buildFurniture(layout, sameRoom); }
     // The rice station is bought as an upgrade but stands in the room like decor.
-    const unli = s.stage >= 1 && hasUpgrade(s, "unli");
-    const decorKey = `${s.decor.join(",")}|${unli}`;
-    if (decorKey !== this.keys.decor) { this.keys.decor = decorKey; this.buildDecor(layout, s.decor, unli); }
-    const staffKey = `${s.stage}|${s.stoves}|${s.servers}|${s.cleaners}|${s.headChef}|${s.upgrades.join(",")}|${this.offToday.join(",")}`;
+    const decorKey = `${s.decor.join(",")}|${JSON.stringify(plan.items)}`;
+    if (decorKey !== this.keys.decor) { this.keys.decor = decorKey; this.buildDecor(layout, s.decor); }
+    const staffKey = `${s.stage}|${JSON.stringify(plan.stoves)}|${s.servers}|${s.cleaners}|${s.headChef}|${s.upgrades.join(",")}|${this.offToday.join(",")}`;
     if (staffKey !== this.keys.staff) { this.keys.staff = staffKey; this.buildStaff(s); }
     this.cleanliness = s.cleanliness;
   }
@@ -246,7 +249,8 @@ export class RestaurantScene {
       case "spill": return new THREE.Vector3((hash(id, 5) - 0.5) * (l.width - 2), 1.2, (l.kitchenWall?.z ?? -1) + 1.5 + hash(id, 6) * (l.depth / 2 - 1));
       case "order-up": return new THREE.Vector3(l.pass.x, 2.2, l.pass.z);
       case "fire": {
-        const stove = l.stoveSlots[Math.floor(hash(id, 7) * Math.max(1, this.built.stoves))] ?? l.stoveSlots[0];
+        const stoves = this.spots.stoves;
+        const stove = stoves[Math.floor(hash(id, 7) * Math.max(1, stoves.length))] ?? stoves[0];
         return new THREE.Vector3(stove?.x ?? 0, 2.3, stove?.z ?? 0);
       }
       case "vip": return new THREE.Vector3(l.door.x, 2.3, l.door.z + 0.3);
@@ -382,16 +386,18 @@ export class RestaurantScene {
     bake(this.roomGroup);
   }
 
-  private buildFurniture(layout: Layout, tables: number, stoves: number, sameRoom: boolean): void {
+  private buildFurniture(layout: Layout, sameRoom: boolean): void {
     clearGroup(this.furniture);
-    const seats = seatsFor(layout, tables);
+    const { tables: tableSpots, stoves: stoveSpots } = this.spots;
+    const tables = tableSpots.length, stoves = stoveSpots.length;
+    const seats = seatsFor(layout.tableKind, tableSpots);
     this.seats = seats;
     // Pieces bought just now pop in; the rest are rebuilt in place.
     const fresh = (kind: "tables" | "stoves", i: number, g: THREE.Object3D) => {
       if (sameRoom && i >= this.built[kind]) { g.scale.setScalar(0.01); g.userData.grow = 0; }
     };
     const plates: Array<THREE.Object3D | undefined> = [];
-    layout.tableSlots.slice(0, tables).forEach((slot, i) => {
+    tableSpots.forEach((slot, i) => {
       const mine = seats.filter((s) => s.table === i);
       const t = createTable(layout.tableKind, slot, mine, i);
       plates.push(...t.plates);
@@ -400,7 +406,7 @@ export class RestaurantScene {
     });
     this.steam = [];
     this.flames = [];
-    layout.stoveSlots.slice(0, stoves).forEach((slot, i) => {
+    stoveSpots.forEach((slot, i) => {
       const st = createStation(i);
       st.position.set(slot.x, 0, slot.z);
       fresh("stoves", i, st);
@@ -424,23 +430,26 @@ export class RestaurantScene {
     });
     for (const child of this.furniture.children) if (child instanceof THREE.Group) bake(child);
     this.built = { tables, stoves };
-    this.flow.setSeats(layout, seats, plates);
+    this.flow.setSeats(layout, seats, plates, tableSpots);
   }
 
-  private buildDecor(layout: Layout, owned: ReadonlyArray<DecorId>, riceStation: boolean): void {
+  private buildDecor(layout: Layout, owned: ReadonlyArray<DecorId>): void {
     clearGroup(this.decorGroup);
     this.fish = undefined;
-    if (riceStation) {
+    const rice = this.spots.items.rice;
+    if (rice) {
       const g = createRiceStation();
-      g.position.set(layout.riceStation.x, 0, layout.riceStation.z);
-      g.rotation.y = layout.riceStation.rot;
+      g.position.set(rice.x, 0, rice.z);
+      // Faces into the room from whichever side it's nearer.
+      g.rotation.y = rice.x < 0 ? Math.PI / 2 : -Math.PI / 2;
       this.decorGroup.add(g);
       bake(g);
     }
     for (const id of owned) {
       if (id === "signboard") continue;
+      const at = id === "plants" || id === "aquarium" ? this.spots.items[id] : layout.decor[id];
+      if (!at) continue;
       const g = createDecor(id, layout);
-      const at = layout.decor[id];
       g.position.set(at.x, 0, at.z);
       this.decorGroup.add(g);
       if (id === "aquarium") this.fish = g.userData.fish as THREE.Object3D | undefined;
@@ -456,7 +465,7 @@ export class RestaurantScene {
     // Stove 0 is the owner's; each other stove belongs to a chef, who may have the day off.
     this.cooksIn = Array.from({ length: s.stoves }, (_, i) => i === 0 || !this.offToday.includes(s.chefs[i - 1]?.id ?? -1));
     this.cooks = Array.from({ length: s.stoves }, (_, i) => {
-      const slot = layout.stoveSlots[i] ?? { x: 0, z: 0 };
+      const slot = this.spots.stoves[i] ?? { x: 0, z: 0 };
       const p = this.addStaff(createPerson(i === 0 ? "owner" : "cook", 40 + i));
       p.visible = this.cooksIn[i] ?? true;
       return this.walker(p, new THREE.Vector3(slot.x, 0, slot.z + 0.6));
@@ -521,7 +530,7 @@ export class RestaurantScene {
     if (!cook) return;
     const fridge = l.kitchenProps.find((p) => p.kind === "fridge"), prep = l.kitchenProps.find((p) => p.kind === "prep");
     if (e === "order") cook.go([
-      { at: new THREE.Vector3(fridge?.x ?? l.width / 2 - 0.6, 0, (fridge?.z ?? l.stoveSlots[0]?.z ?? 0) + 0.55), dwell: 0.7 },
+      { at: new THREE.Vector3(fridge?.x ?? l.width / 2 - 0.6, 0, (fridge?.z ?? this.spots.stoves[0]?.z ?? 0) + 0.55), dwell: 0.7 },
       ...(prep ? [{ at: new THREE.Vector3(prep.x, 0, prep.z - 0.5), dwell: 0.6 }] : []),
     ]);
     else cook.go([{ at: kitchenSide(l), dwell: 0.4, carry: true }]);

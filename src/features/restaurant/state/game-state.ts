@@ -2,6 +2,7 @@ import { STARTER_DISHES, type CityId, type DishId } from "@/features/game-data";
 import type { DecorId } from "../domain/decor";
 import type { UpgradeId } from "../domain/upgrades.domain";
 import type { StageLevel } from "../domain/stages";
+import type { FloorPlan } from "../domain/floor.domain";
 
 /** Paused, normal, or Fast (2×): on Fast guests lose patience twice as quickly while staff keep their pace. */
 export type Speed = 0 | 1 | 2;
@@ -176,6 +177,8 @@ export interface GameState {
   priceLevel: PriceLevel;
   /** Plates' worth of fresh ingredients the palengke has tomorrow morning. */
   marketStock: number;
+  /** Where tables, stoves and floor decor stand. Missing in old saves: the default arrangement is used. */
+  floor?: FloorPlan;
 }
 
 export const STARTING_CASH = 15_000;

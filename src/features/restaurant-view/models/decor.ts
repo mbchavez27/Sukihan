@@ -71,10 +71,11 @@ export function createDecor(id: Exclude<DecorId, "signboard">, room: { width: nu
   const g = new THREE.Group();
   switch (id) {
     case "plants": {
-      g.add(createPlant(1.1));
-      const other = createPlant(0.9);
-      other.position.set(room.width - 0.9, 0, 0);
-      g.add(other);
+      // A pair of pots, one tall and one short, standing wherever the floor plan puts them.
+      const tall = createPlant(1.1), short = createPlant(0.9);
+      tall.position.x = -0.25;
+      short.position.x = 0.25;
+      g.add(tall, short);
       return g;
     }
     case "parol": {

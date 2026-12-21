@@ -7,7 +7,8 @@ import { foodImg } from "@/features/food-art";
 import { say, type LineKind } from "@/features/dialogue";
 import { setPlateFood } from "../models/food";
 import { HostStand, type HostStats, type Who } from "../domain/host-stand";
-import { tableSeats, type Layout, type Seat } from "../domain/layout";
+import { seatsAtTable } from "@/features/restaurant";
+import type { Layout, Seat, Spot } from "../domain/layout";
 import { createPerson, sit } from "../models/people";
 
 /** What the day looks like on screen. Counts are already scaled down for very busy days. */
@@ -143,6 +144,8 @@ export class CustomerFlow {
   private parties: Party[] = [];
   private arrivals: Array<{ at: number; size: number; lost: boolean; happy: boolean; inspector?: boolean }> = [];
   private seats: ReadonlyArray<Seat> = [];
+  /** Where each table stands. */
+  private tables: ReadonlyArray<Spot> = [];
   private plates: ReadonlyArray<THREE.Object3D | undefined> = [];
   private host = new HostStand([]);
   private seatMarkers: Array<{ obj: CSS2DObject; el: HTMLButtonElement } | undefined> = [];
@@ -196,13 +199,13 @@ export class CustomerFlow {
   }
 
   /** Seats and plates for the current tables. On a move to a new place, everyone inside goes home. */
-  setSeats(layout: Layout, seats: ReadonlyArray<Seat>, plates: ReadonlyArray<THREE.Object3D | undefined>): void {
+  setSeats(layout: Layout, seats: ReadonlyArray<Seat>, plates: ReadonlyArray<THREE.Object3D | undefined>, tables: ReadonlyArray<Spot>): void {
     const relayout = layout !== this.layout;
     this.layout = layout;
     this.seats = seats;
     this.plates = plates;
-    const tables = new Set(seats.map((s) => s.table)).size;
-    const caps = Array.from({ length: tables }, (_, i) => tableSeats(layout, i));
+    this.tables = tables;
+    const caps = tables.map((_, i) => seatsAtTable(layout.tableKind, i));
     if (relayout) {
       for (const p of this.parties) if (p.phase !== "leaving") this.sendHome(p, false);
       this.host = new HostStand(caps);
@@ -389,7 +392,7 @@ export class CustomerFlow {
   }
 
   private tableCentre(table: number): THREE.Vector3 {
-    const t = this.layout?.tableSlots[table];
+    const t = this.tables[table];
     return v(t?.x ?? 0, t?.z ?? 0);
   }
 

@@ -10,6 +10,7 @@ const decorId = z.enum(DECOR.map((d) => d.id) as [string, ...string[]]);
 const cityId = z.enum(CITIES.map((c) => c.id) as [string, ...string[]]);
 const unit = z.number().min(0).max(1);
 const count = z.number().int().min(0);
+const cell = z.object({ c: z.number().int().min(0).max(99), r: z.number().int().min(0).max(99) });
 
 const mishap = z.discriminatedUnion("kind", [z.object({ kind: z.literal("typhoon"), name: z.string() }), z.object({ kind: z.literal("health-fine"), fine: z.number() })]);
 const mood = z.object({ taste: unit, service: unit, cleanliness: unit, ambience: unit, waiting: unit });
@@ -55,6 +56,11 @@ const v4Schema = v3Schema.extend({
   priceLevel: z.enum(["mura", "sakto", "mahal"]).default("sakto"),
   pixelArt: z.boolean().default(true),
   upgrades: z.array(z.enum(UPGRADES.map((u) => u.id) as [string, ...string[]])).default([]),
+  floor: z.object({
+    stage: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]),
+    tables: z.array(cell).max(64), stoves: z.array(cell).max(16),
+    items: z.object({ plants: cell.optional(), aquarium: cell.optional(), rice: cell.optional() }),
+  }).optional(),
 });
 
 /**

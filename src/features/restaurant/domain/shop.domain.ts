@@ -6,6 +6,7 @@ import { DECOR, getDecor, isDecorId, type DecorId } from "./decor";
 import { MEALS_PER_SERVER, MEALS_PER_STOVE, SEATS_PER_TABLE, SEAT_TURNS, WAGES } from "./restaurant.domain";
 import { UPGRADES, hasUpgrade, isUpgradeId, type UpgradeId } from "./upgrades.domain";
 import { LAST_STAGE, STAGES, stageOf, type StageLevel } from "./stages";
+import { roomForTable, settleFloor, tablesThatFit } from "./floor.domain";
 
 export const SHOP_TABS = ["tables", "kitchen", "staff", "menu", "decor"] as const;
 export type ShopTab = (typeof SHOP_TABS)[number];
@@ -54,13 +55,14 @@ export const maxServers = (s: GameState) => Math.ceil(s.tables / 2) + 1;
 export const maxCleaners = (s: GameState) => 2 + s.stage * 2;
 
 function tableItems(s: GameState): ShopItem[] {
-  const st = stageOf(s.stage);
   const next = s.stage < LAST_STAGE ? STAGES[(s.stage + 1) as StageLevel] : undefined;
+  const room = roomForTable(s);
   return [
     { key: "table", tab: "tables", name: "Add a table", effect: `+${SEATS_PER_TABLE} seats, about +${SEATS_PER_TABLE * SEAT_TURNS} customers a day`, price: tablePrice(s), dailyCost: 0,
-      status: s.tables >= st.maxTables ? "maxed" : "available", count: `${s.tables} / ${st.maxTables}`, lockedReason: s.tables >= st.maxTables && next ? `Full. Move to a ${next.name} for more room` : undefined },
+      status: room ? "available" : "maxed", count: `${s.tables} tables`,
+      lockedReason: room ? undefined : next ? `No room. Rearrange your tables, or move to a ${next.name}` : "No room left. Rearrange your tables to fit more" },
     next
-      ? { key: "space", tab: "tables", name: `Move to a ${next.name}`, effect: `Room for ${next.maxTables} tables and ${next.maxStoves} stoves. Rent ${peso(next.rent)}/day`, price: next.moveCost, dailyCost: 0, status: "available" }
+      ? { key: "space", tab: "tables", name: `Move to a ${next.name}`, effect: `Room for about ${tablesThatFit((s.stage + 1) as StageLevel)} tables and ${next.maxStoves} stoves. Rent ${peso(next.rent)}/day`, price: next.moveCost, dailyCost: 0, status: "available" }
       : { key: "space", tab: "tables", name: "Biggest place in town", effect: "You've moved into the biggest restaurant. Nice.", price: 0, dailyCost: 0, status: "owned" },
   ];
 }
@@ -159,6 +161,8 @@ function purchase(s: GameState, key: ItemKey, priceOf: (item: ShopItem) => numbe
   if (s.cash < price) return { ok: false, reason: `Not enough money. You need ${peso(price - s.cash)} more.` };
   s.cash -= price;
   apply(s, key);
+  // New tables, stoves and floor decor get a spot on the floor plan right away.
+  settleFloor(s);
   return { ok: true, message: `${item.name}: done!` };
 }
 

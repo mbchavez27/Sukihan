@@ -17,7 +17,7 @@ test("a new player sees their stall, the first goal and can buy a table", async 
   await page.getByRole("button", { name: "Negosyo" }).click();
   await page.locator("#item-table").getByRole("button", { name: "₱2,500" }).click();
   await expect(page.getByText("Add a table: done!")).toBeVisible();
-  await expect(page.getByText("3 / 3")).toBeVisible();
+  await expect(page.getByText("3 tables")).toBeVisible();
 });
 
 test("the bottom bar has two hubs: Kusina for food, Negosyo for the business", async ({ page }) => {
