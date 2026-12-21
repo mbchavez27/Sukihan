@@ -25,8 +25,11 @@ test("a business day ends with a summary and a tip", async ({ page }) => {
   await page.clock.install();
   await openStall(page);
   await page.getByRole("button", { name: "Fast" }).click();
-  await page.clock.runFor(11_000);
-  await expect(page.getByRole("heading", { name: "Day 1 done!" })).toBeVisible();
+  // Step the clock instead of one big jump: slow CI machines draw fewer frames per jump.
+  const done = page.getByRole("heading", { name: "Day 1 done!" });
+  await page.clock.runFor(9_000);
+  for (let i = 0; i < 60 && !(await done.isVisible()); i++) await page.clock.runFor(500);
+  await expect(done).toBeVisible();
   await expect(page.getByText("Tip:")).toBeVisible();
   await page.getByRole("button", { name: "Open tomorrow" }).click();
   await expect(page.locator("#hud-brand")).toBeVisible();

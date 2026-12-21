@@ -11,8 +11,10 @@ test("requests pop up during the rush and tapping one handles it", async ({ page
   await page.goto("/");
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: "Open at 10 AM" }).click();
-  await page.clock.runFor(7_000);
+  // Step until the rush brings the first request; one big jump can miss it on a slow machine.
   const bubble = page.locator(".req-bubble").first();
+  await page.clock.runFor(4_000);
+  for (let i = 0; i < 80 && !(await bubble.isVisible()); i++) await page.clock.runFor(250);
   await expect(bubble).toBeVisible();
   await bubble.dispatchEvent("click");
   await expect(page.locator(".toast.good").first()).toBeVisible();
