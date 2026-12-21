@@ -824,3 +824,55 @@ i.pay { color: var(--leaf); } i.hol { color: var(--sili); }
 
 /* Very narrow phones: the number matters more than the coin bag. */
 @media (max-width: 400px) { .coin-bag { display: none; } #hud-cash { font-size: 16px; } .hb-money { padding: 6px 10px; } }
+
+/* ───────────────────────── Ayos: arranging the floor ─────────────────────────
+   The rest of the HUD steps aside; one sticker bar at the bottom holds the controls. */
+.arranging .hud-top, .arranging .hud-bottom, .arranging .chika, .arranging .hud-panel { display: none; }
+.world-labels.arranging > :not(.ayos-chip-wrap) { visibility: hidden; }
+.ayos-bar { position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 12px); transform: translateX(-50%); width: min(560px, calc(100% - 24px));
+  display: grid; grid-template-columns: 1fr auto; grid-template-areas: "head head" "hint pad" "actions pad"; gap: 8px 14px; align-items: center;
+  padding: 0 14px 12px; background: var(--surface); border: var(--bw) solid var(--ink); border-radius: var(--r-wobble); box-shadow: var(--e-1); pointer-events: auto; overflow: hidden; }
+.ayos-bar[hidden] { display: none; }
+.ayos-head { grid-area: head; display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin: 0 -14px; padding: 10px 14px 8px;
+  color: var(--karton-ink); background: var(--karton); background-image: repeating-linear-gradient(100deg, rgba(58, 36, 16, 0.06) 0 1px, transparent 1px 5px); box-shadow: inset 0 -3px 0 rgba(58, 36, 16, 0.15); }
+.ayos-head b { font: 400 18px/1 var(--font-sign); }
+.ayos-head span { font: 800 12px Nunito, sans-serif; text-align: right; }
+.ayos-hint { grid-area: hint; margin: 0; font-size: 13px; color: var(--text-2); }
+.ayos-actions { grid-area: actions; display: flex; gap: 8px; }
+.ayos-actions .btn { min-height: 44px; flex: 1; }
+.ayos-pad { grid-area: pad; display: grid; grid-template-columns: repeat(3, 44px); grid-template-rows: repeat(2, 44px); gap: 4px; }
+.ayos-arrow { border: var(--bw-sm) solid var(--ink); background: var(--surface-2); border-radius: var(--r-sm); font: 800 18px Nunito, sans-serif; color: var(--ink); box-shadow: 0 2px 0 var(--ink); cursor: pointer; }
+.ayos-arrow:active:not(:disabled) { transform: translateY(2px); box-shadow: none; }
+.ayos-arrow:disabled { opacity: .35; cursor: not-allowed; }
+.ayos-arrow[data-dr="-1"] { grid-column: 2; grid-row: 1; }
+.ayos-arrow[data-dc="-1"] { grid-column: 1; grid-row: 2; }
+.ayos-arrow[data-dr="1"] { grid-column: 2; grid-row: 2; }
+.ayos-arrow[data-dc="1"] { grid-column: 3; grid-row: 2; }
+
+/* The Move tags over each piece, in the 3D label layer. */
+.ayos-chip { pointer-events: auto; min-width: 64px; min-height: 44px; padding: 6px 12px; font: 800 13px Nunito, sans-serif; color: var(--ink); background: var(--surface);
+  border: var(--bw-sm) solid var(--ink); border-radius: var(--r-pill); box-shadow: 0 3px 0 var(--ink); cursor: pointer; transform: rotate(-2deg); transition: transform .15s var(--ease-bounce); }
+.ayos-chip:hover:not(:disabled) { transform: rotate(0) scale(1.05); }
+.ayos-chip.on { background: var(--leaf); color: var(--on-color); transform: rotate(0) scale(1.08); }
+.ayos-chip:disabled { opacity: .7; cursor: not-allowed; background: var(--surface-3); }
+
+/* The way in, on the sari-sari counter. */
+.ayos-open { display: grid; grid-template-columns: auto auto 1fr; align-items: center; gap: 8px; width: 100%; margin: 0 0 10px; padding: 10px 12px; min-height: 44px;
+  text-align: left; color: var(--karton-ink); background: var(--karton); border: var(--bw-sm) solid var(--karton-ink); border-radius: var(--r-wobble-sm); box-shadow: 0 3px 0 var(--karton-ink); cursor: pointer; }
+.ayos-open b { font: 400 15px/1 var(--font-sign); }
+.ayos-open span { font: 700 12px Nunito, sans-serif; }
+.ayos-open svg, .item .btn svg { width: 18px; height: 18px; }
+.item .btn svg { margin-right: 4px; }
+
+/* Phones: one short bar, arrows in a row beside Reset and Done, so most of the floor stays in view. */
+@media (max-width: 520px) {
+  .ayos-bar { grid-template-columns: auto 1fr; grid-template-areas: "head head" "pad actions"; padding-bottom: 10px; bottom: calc(env(safe-area-inset-bottom) + 8px); }
+  .ayos-hint { display: none; }
+  .ayos-pad { grid-template-columns: repeat(4, 44px); grid-template-rows: 44px; }
+  .ayos-pad .ayos-arrow { grid-row: 1; }
+  .ayos-arrow[data-dc="-1"] { grid-column: 1; }
+  .ayos-arrow[data-dr="-1"] { grid-column: 2; }
+  .ayos-arrow[data-dr="1"] { grid-column: 3; }
+  .ayos-arrow[data-dc="1"] { grid-column: 4; }
+  .ayos-actions { flex-direction: column; gap: 6px; }
+}

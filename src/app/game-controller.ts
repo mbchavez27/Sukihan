@@ -1,13 +1,14 @@
 import { DAY_SECONDS, HUD_REFRESH_MS, MAX_VISIBLE_DINERS, MAX_VISIBLE_WALKOUTS, LEGACY_SAVE_KEY, SAVE_KEY, DAY_KEY, DAY_SAVE_MS } from "@/config/constants";
 import type { CityId } from "@/features/game-data";
-import { Hud, dealsCard, inspectionCard, requestBubble, summaryCard, type View } from "@/features/hud";
+import { Hud, dealsCard, inspectionCard, requestBubble, summaryCard, type AyosAction, type View } from "@/features/hud";
 import { MapScene } from "@/features/map-view";
 import {
   ALL_CITIES, REQUEST_INFO, actOneComplete, addNews, autoPrep, claimGoals, claimTrophies, closeDay, createGame, franchiseUnlocked, lossOf, parseSave, planDay,
   planRequests, rollForecast, settleRequests, topProblem, addHosting, workingStoves, floorHelp, dateOf, rushAt, parseDayInProgress, serializeDay, dailyDeals, takeDeal,
-  type CommandResult, type DayInProgress, type DayResult, type GameState, type Prep, type ServiceRequest, type Speed,
+  anchorAt, floorFor, movePiece, ownedFloorItems, pieceName, positionOf, settleFloor,
+  type CommandResult, type Piece, type DayInProgress, type DayResult, type GameState, type Prep, type ServiceRequest, type Speed,
 } from "@/features/restaurant";
-import { RestaurantScene, type CrowdPlan, type DayResume, type HostEvent } from "@/features/restaurant-view";
+import { RestaurantScene, type ArrangeEvent, type CrowdPlan, type DayResume, type HostEvent } from "@/features/restaurant-view";
 import { REQUEST_LINES, pick } from "@/features/dialogue";
 import { mathRng, type Rng } from "@/lib/rng";
 import { Sound } from "@/lib/sound";
@@ -44,6 +45,8 @@ export class GameController {
   private dayClock = 0;
   private paidToday = 0;
   private dialogOpen = false;
+  /** Ayos mode: the game pauses while the player rearranges, with at most one piece in hand. */
+  private arranging?: { selected?: Piece; note?: string };
   private lastFrame = performance.now();
   private lastHud = 0;
   private hudDirty = true;
@@ -64,7 +67,7 @@ export class GameController {
     this.worldRoot = worldRoot;
     this.sound = new Sound(false);
     this.ambience = new Ambience(this.sound);
-    this.scene = new RestaurantScene(worldRoot, rng, { onPaid: (amount, inspector) => this.onPaid(amount, inspector), onHost: (e) => this.onHost(e) });
+    this.scene = new RestaurantScene(worldRoot, rng, { onPaid: (amount, inspector) => this.onPaid(amount, inspector), onHost: (e) => this.onHost(e), onArrange: (e) => this.onArrange(e) });
     this.hud = new Hud(hudRoot, {
       state: () => this.state,
       run: (cmd) => this.run(cmd),
@@ -77,6 +80,7 @@ export class GameController {
       openMenu: () => this.openMenu(),
       onDialogChange: (open) => { this.dialogOpen = open; },
       dayRunning: () => !!this.today,
+      arrange: (a) => this.arrange(a),
     });
     this.scene.setBubble(this.hud.bubble);
     addEventListener("visibilitychange", () => { if (document.hidden) this.save(); });
@@ -364,6 +368,7 @@ export class GameController {
     const s = this.state;
     if (!s) return;
     const stageBefore = s.stage, branchesBefore = s.franchises.length;
+    const before = { tables: s.tables, stoves: s.stoves, items: ownedFloorItems(s) };
     const result = command(s);
     if (result && !result.ok) { this.hud.toast(result.reason); this.sound.play("fail"); }
     else if (result?.message) { this.hud.toast(result.message, "good"); this.sound.play("buy"); }
@@ -372,6 +377,90 @@ export class GameController {
     this.scene.sync(s);
     this.syncMap();
     this.hud.render(true, this.paidToday);
+    // Something new for the floor: let the player place it right away.
+    if (result?.ok && s.stage === stageBefore) {
+      const fresh: Piece | undefined = s.tables > before.tables ? { kind: "table", index: s.tables - 1 }
+        : s.stoves > before.stoves ? { kind: "stove", index: s.stoves - 1 }
+        : ownedFloorItems(s).filter((id) => !before.items.includes(id)).map((id): Piece => ({ kind: "item", id }))[0];
+      if (fresh) this.openArrange(fresh, `Your new ${pieceName(fresh).replace(/ \d+$/, "").toLowerCase()} is here. Move it, or tap Done.`);
+    }
+  }
+
+  // ---------- Ayos: arranging the floor ----------
+
+  private arrange(action: AyosAction): void {
+    const s = this.state;
+    if (!s) return;
+    switch (action.kind) {
+      case "open": return this.openArrange();
+      case "done":
+        this.arranging = undefined;
+        this.scene.setArranging(undefined);
+        this.hud.setArranging(undefined);
+        this.save();
+        return;
+      case "reset":
+        if (this.lockedPieces().length) { this.hud.toast("Guests are seated. Reset when they've gone."); return; }
+        s.floor = undefined;
+        settleFloor(s);
+        this.scene.sync(s);
+        return this.refreshArrange();
+      case "nudge": {
+        const piece = this.arranging?.selected;
+        const at = piece && positionOf(floorFor(s), piece);
+        if (piece && at) this.tryMove(piece, { c: at.c + action.dc, r: at.r + action.dr });
+        return;
+      }
+    }
+  }
+
+  private onArrange(e: ArrangeEvent): void {
+    const s = this.state, a = this.arranging;
+    if (!s || !a) return;
+    if (e.kind === "tile") { if (a.selected) this.tryMove(a.selected, anchorAt(s.stage, a.selected, e.cell)); return; }
+    const same = a.selected && JSON.stringify(a.selected) === JSON.stringify(e.piece);
+    a.selected = same ? undefined : e.piece;
+    a.note = undefined;
+    this.sound.play("tap");
+    this.refreshArrange();
+  }
+
+  private openArrange(selected?: Piece, note?: string): void {
+    const s = this.state;
+    if (!s) return;
+    settleFloor(s);
+    this.arranging = { selected, note };
+    this.refreshArrange();
+  }
+
+  /** Tables with guests can't be picked up mid-service. */
+  private lockedPieces(): Piece[] {
+    return this.today ? this.scene.tablesInUse.map((index): Piece => ({ kind: "table", index })) : [];
+  }
+
+  private tryMove(piece: Piece, at: { c: number; r: number }): void {
+    const s = this.state;
+    if (!s) return;
+    const moved = movePiece(floorFor(s), piece, at);
+    if (!moved.ok) {
+      this.hud.toast(moved.reason);
+      this.scene.flashBadSpot(piece, at);
+      this.sound.play("fail");
+      return;
+    }
+    s.floor = moved.plan;
+    if (this.arranging) this.arranging.note = undefined;
+    this.scene.sync(s);
+    this.refreshArrange();
+  }
+
+  private refreshArrange(): void {
+    const s = this.state, a = this.arranging;
+    if (!s || !a) return;
+    const locked = this.lockedPieces();
+    if (a.selected && locked.some((p) => JSON.stringify(p) === JSON.stringify(a.selected))) a.selected = undefined;
+    this.scene.setArranging({ plan: floorFor(s), selected: a.selected, locked });
+    this.hud.setArranging({ holding: a.selected && pieceName(a.selected), note: a.note });
   }
 
   private setSpeed(speed: Speed): void {
@@ -385,7 +474,7 @@ export class GameController {
     const realDt = Math.min(0.1, (now - this.lastFrame) / 1000);
     this.lastFrame = now;
     const s = this.state;
-    const running = !!s && !!this.today && !this.dialogOpen;
+    const running = !!s && !!this.today && !this.dialogOpen && !this.arranging;
     if (!s) { this.scene.frame(now, 0, 0); this.map?.frame(now); requestAnimationFrame((t) => this.frame(t)); return; }
     const gameDt = running && s ? realDt * s.speed : 0;
     if (running) {

@@ -32,7 +32,18 @@ export interface HudHost {
   readonly onDialogChange: (open: boolean) => void;
   /** True while customers are in; chef changes then start tomorrow. */
   readonly dayRunning: () => boolean;
+  /** Ayos mode: open it, nudge the piece in hand, reset the layout, or finish. */
+  readonly arrange: (action: AyosAction) => void;
 }
+
+export type AyosAction =
+  | { readonly kind: "open" }
+  | { readonly kind: "nudge"; readonly dc: number; readonly dr: number }
+  | { readonly kind: "reset" }
+  | { readonly kind: "done" };
+
+/** What the Ayos bar says: the piece in hand, if any. */
+export interface AyosBar { readonly holding?: string; readonly note?: string }
 
 /** Exactly one sheet is open at a time. */
 type Sheet =
@@ -57,13 +68,13 @@ export class Hud {
   private lastNews?: NewsItem;
   private chikaTimer?: ReturnType<typeof setTimeout>;
   private readonly root: HTMLElement;
-  private readonly el: Record<"brand" | "stars" | "place" | "goal" | "fame" | "cash" | "today" | "clock" | "speeds" | "panel" | "toasts" | "chika" | "chikaText" | "actions" | "time" | "rush", HTMLElement>;
+  private readonly el: Record<"brand" | "stars" | "place" | "goal" | "fame" | "cash" | "today" | "clock" | "speeds" | "panel" | "toasts" | "chika" | "chikaText" | "actions" | "time" | "rush" | "ayos", HTMLElement>;
 
   constructor(root: HTMLElement, private readonly host: HudHost) {
     this.root = root;
     root.innerHTML = skeleton();
     const q = (sel: string) => { const n = root.querySelector<HTMLElement>(sel); if (!n) throw new Error(`HUD element missing: ${sel}`); return n; };
-    this.el = { brand: q("#hud-brand"), stars: q("#hud-stars"), place: q("#hud-place"), goal: q("#hud-goal"), fame: q("#hud-fame"), cash: q("#hud-cash"), today: q("#hud-today"), clock: q("#hud-clock-arc"), speeds: q("#hud-speeds"), panel: q("#hud-panel"), toasts: q("#hud-toasts"), chika: q("#hud-chika"), chikaText: q("#hud-chika-text"), actions: q("#hud-actions"), time: q("#hud-time"), rush: q("#hud-rush") };
+    this.el = { brand: q("#hud-brand"), stars: q("#hud-stars"), place: q("#hud-place"), goal: q("#hud-goal"), fame: q("#hud-fame"), cash: q("#hud-cash"), today: q("#hud-today"), clock: q("#hud-clock-arc"), speeds: q("#hud-speeds"), panel: q("#hud-panel"), toasts: q("#hud-toasts"), chika: q("#hud-chika"), chikaText: q("#hud-chika-text"), actions: q("#hud-actions"), time: q("#hud-time"), rush: q("#hud-rush"), ayos: q("#hud-ayos") };
     this.menu = new MainMenu(root, (open) => { root.classList.toggle("menu-open", open); host.onDialogChange(open || this.dialog.isOpen); });
     this.dialog = new Dialog(root, (open) => host.onDialogChange(open || this.menu.isOpen));
     this.bubble = document.createElement("button");
@@ -75,6 +86,13 @@ export class Hud {
     addEventListener("pointerup", () => { this.interacting = false; });
     addEventListener("pointercancel", () => { this.interacting = false; });
     addEventListener("keydown", (e) => {
+      if (this.root.classList.contains("arranging") && !this.dialog.isOpen) {
+        const nudge: Record<string, readonly [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+        const d = nudge[e.key];
+        if (d) { e.preventDefault(); host.arrange({ kind: "nudge", dc: d[0], dr: d[1] }); }
+        else if (e.key === "Escape" || e.key === "Enter") host.arrange({ kind: "done" });
+        return;
+      }
       if (e.key !== "Escape" || this.dialog.isOpen) return;
       if (this.menu.isOpen) { if (this.menu.canResume) this.menu.close(); }
       else if (this.sheet.kind !== "none") this.setSheet({ kind: "none" });
@@ -115,14 +133,35 @@ export class Hud {
 
   celebrate(): void { confetti(this.root); }
 
+  /** Shows the Ayos bar (and hides the rest of the HUD), or puts the HUD back. */
+  setArranging(bar: AyosBar | undefined): void {
+    this.root.classList.toggle("arranging", !!bar);
+    this.el.ayos.hidden = !bar;
+    if (!bar) return;
+    if (this.sheet.kind !== "none") this.setSheet({ kind: "none" });
+    const held = !!bar.holding;
+    const arrow = (dc: number, dr: number, label: string, glyph: string) =>
+      `<button class="ayos-arrow" data-action="ayos-move" data-dc="${dc}" data-dr="${dr}" aria-label="${label}" ${held ? "" : "disabled"}>${glyph}</button>`;
+    this.el.ayos.innerHTML = `
+      <div class="ayos-head"><b>Ayos</b><span>${held ? `Moving: ${esc(bar.holding ?? "")}` : "Tap a Move tag"}</span></div>
+      <p class="ayos-hint">${esc(bar.note ?? (held ? "Tap a tile on the floor, or use the arrows. Keep a path from the door to every table." : "Pick a table, stove or decor to move it. Guests need a path to every table."))}</p>
+      <div class="ayos-pad" role="group" aria-label="Nudge">${arrow(0, -1, "Move back", "↑")}${arrow(-1, 0, "Move left", "←")}${arrow(1, 0, "Move right", "→")}${arrow(0, 1, "Move forward", "↓")}</div>
+      <div class="ayos-actions"><button class="btn" data-action="ayos-reset">Reset</button><button class="btn primary" data-action="ayos-done">Done</button></div>`;
+  }
+
   toast(text: string, tone: "bad" | "good" = "bad"): void {
+    // The same message twice in a row just stays up a little longer.
+    const last = this.el.toasts.firstElementChild;
+    if (last instanceof HTMLElement && last.textContent === text) { last.dataset.until = String(Date.now() + 3000); return; }
     const t = document.createElement("div");
     t.className = `toast ${tone}`;
     t.textContent = text;
     this.el.toasts.prepend(t);
     const max = innerWidth < 600 ? 2 : 3;
     while (this.el.toasts.children.length > max) this.el.toasts.lastElementChild?.remove();
-    setTimeout(() => t.remove(), 3000);
+    t.dataset.until = String(Date.now() + 3000);
+    const expire = () => { const left = Number(t.dataset.until) - Date.now(); if (left > 0) setTimeout(expire, left); else t.remove(); };
+    setTimeout(expire, 3000);
   }
 
   /** Refreshes numbers and the open sheet. Skips rebuilding the sheet while it's being touched. */
@@ -341,6 +380,10 @@ export class Hud {
       case "speed": { const sp = Number(d.speed); if (sp === 0 || sp === 1 || sp === 2) this.host.setSpeed(sp); return; }
       case "mute": { const s = this.host.state(); if (s) this.host.setMuted(!s.muted); return; }
       case "pixel": { const s = this.host.state(); if (s) this.host.setPixelArt(!s.pixelArt); return; }
+      case "ayos": return this.host.arrange({ kind: "open" });
+      case "ayos-move": return this.host.arrange({ kind: "nudge", dc: Number(d.dc), dr: Number(d.dr) });
+      case "ayos-reset": return this.host.arrange({ kind: "reset" });
+      case "ayos-done": return this.host.arrange({ kind: "done" });
       case "new-game": return this.host.requestNewGame();
       case "menu": return this.host.openMenu();
     }
@@ -370,6 +413,7 @@ function skeleton(): string {
   </div>
   <div class="hud-toasts" id="hud-toasts" aria-live="assertive"></div>
   <div class="hud-panel" id="hud-panel" hidden></div>
+  <section class="ayos-bar" id="hud-ayos" aria-label="Arrange your place" hidden></section>
   <div class="hud-bottom">
     <div class="hb-money"><span class="coin-bag">${icon("coin")}</span><div><b id="hud-cash"></b><small id="hud-today"></small></div></div>
     <nav class="hb-actions" id="hud-actions" aria-label="Main"></nav>

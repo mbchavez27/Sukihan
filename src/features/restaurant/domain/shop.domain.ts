@@ -60,7 +60,7 @@ function tableItems(s: GameState): ShopItem[] {
   return [
     { key: "table", tab: "tables", name: "Add a table", effect: `+${SEATS_PER_TABLE} seats, about +${SEATS_PER_TABLE * SEAT_TURNS} customers a day`, price: tablePrice(s), dailyCost: 0,
       status: room ? "available" : "maxed", count: `${s.tables} tables`,
-      lockedReason: room ? undefined : next ? `No room. Rearrange your tables, or move to a ${next.name}` : "No room left. Rearrange your tables to fit more" },
+      lockedReason: room ? undefined : next ? `No room. Tap Ayos to rearrange, or move to a ${next.name}` : "No room left. Tap Ayos to rearrange and fit more" },
     next
       ? { key: "space", tab: "tables", name: `Move to a ${next.name}`, effect: `Room for about ${tablesThatFit((s.stage + 1) as StageLevel)} tables and ${next.maxStoves} stoves. Rent ${peso(next.rent)}/day`, price: next.moveCost, dailyCost: 0, status: "available" }
       : { key: "space", tab: "tables", name: "Biggest place in town", effect: "You've moved into the biggest restaurant. Nice.", price: 0, dailyCost: 0, status: "owned" },

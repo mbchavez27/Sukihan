@@ -25,7 +25,8 @@ function itemCard(s: GameState, item: ShopItem, highlight: boolean): string {
   const action = (() => {
     switch (item.status) {
       case "owned": return `<span class="pill ok">${item.tab === "menu" ? "On menu" : "Owned"}</span>`;
-      case "maxed": return '<span class="pill">Full</span>';
+      // A full room isn't the end: rearranging can squeeze another table in.
+      case "maxed": return item.key === "table" ? `<button class="btn" data-action="ayos">${icon("move")}Ayos</button>` : '<span class="pill">Full</span>';
       case "locked": return '<span class="pill">Locked</span>';
       case "available": return `<button class="btn primary" data-action="buy" data-item="${item.key}" ${short > 0 ? "disabled" : ""}>${peso(item.price)}</button>`;
     }
@@ -83,7 +84,8 @@ export function kusinaPanel(s: GameState, tab: KusinaTab, chefs: string, highlig
 /** Negosyo › Bili: tables, staff and decor, with a sari-sari counter on top. */
 function biliBody(s: GameState, bili: BiliTab, highlight?: ItemKey, coach?: BiliTab): string {
   const chips = `<div class="chips bili-chips">${BILI_TABS.map((t) => `<button class="chip ${t === bili ? "on" : ""} ${t === coach && t !== bili ? "coach-tab" : ""}" data-action="bili-tab" data-tab="${t}" aria-pressed="${t === bili}">${TAB_LABELS[t]}</button>`).join("")}</div>`;
-  return `<div class="sari-sari"><div class="sari-head" aria-hidden="true"><b>Bili na!</b><span>Tindahan ni ${esc(s.brand)}</span></div>${chips}${shopList(s, bili, highlight)}</div>`;
+  const ayos = `<button class="ayos-open" data-action="ayos">${icon("move")}<b>Ayos</b><span>Arrange tables, stoves and decor</span></button>`;
+  return `<div class="sari-sari"><div class="sari-head" aria-hidden="true"><b>Bili na!</b><span>Tindahan ni ${esc(s.brand)}</span></div>${ayos}${chips}${shopList(s, bili, highlight)}</div>`;
 }
 
 /** Negosyo: buy things, goals, chika, and the trophy tracks once they open. */

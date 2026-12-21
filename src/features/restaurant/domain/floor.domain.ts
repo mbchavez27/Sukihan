@@ -290,6 +290,30 @@ export function movePiece(plan: FloorPlan, piece: Piece, at: Cell): { readonly o
   return check.ok ? { ok: true, plan: withPiece(plan, piece, at) } : check;
 }
 
+/** Where a piece lands when the player taps a tile: centred on it (stoves stay against the back wall). */
+export function anchorAt(stage: StageLevel, piece: Piece, tile: Cell): Cell {
+  const { w, h } = footprint(stage, piece);
+  return piece.kind === "stove" ? { c: tile.c - Math.floor((w - 1) / 2), r: gridOf(stage).stoveRow } : { c: tile.c - Math.floor((w - 1) / 2), r: tile.r - Math.floor((h - 1) / 2) };
+}
+
+/** The tile under a point on the floor, in metres. */
+export function tileAt(stage: StageLevel, x: number, z: number): Cell {
+  const g = gridOf(stage);
+  return { c: Math.floor((x - g.x0) / CELL), r: Math.floor((z - g.z0) / CELL) };
+}
+
+/** A name for a piece, for buttons and screen readers. */
+export function pieceName(piece: Piece): string {
+  switch (piece.kind) {
+    case "table": return `Table ${piece.index + 1}`;
+    case "stove": return `Stove ${piece.index + 1}`;
+    case "item": return piece.id === "plants" ? "Potted plants" : piece.id === "aquarium" ? "Aquarium" : "Unli rice station";
+  }
+}
+
+/** Every piece in the plan with where it stands. */
+export const placedPieces = (plan: FloorPlan): ReadonlyArray<{ readonly piece: Piece; readonly at: Cell }> => piecesOf(plan);
+
 // ---------- placing new pieces ----------
 
 /** Where a piece would ideally go, so new things land somewhere sensible. */

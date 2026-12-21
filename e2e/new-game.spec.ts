@@ -17,6 +17,10 @@ test("a new player sees their stall, the first goal and can buy a table", async 
   await page.getByRole("button", { name: "Negosyo" }).click();
   await page.locator("#item-table").getByRole("button", { name: "₱2,500" }).click();
   await expect(page.getByText("Add a table: done!")).toBeVisible();
+  // The new table drops into Ayos so the player can place it.
+  await expect(page.getByRole("region", { name: "Arrange your place" })).toContainText("Moving: Table 3");
+  await page.getByRole("button", { name: "Done" }).click();
+  await page.getByRole("button", { name: "Negosyo" }).click();
   await expect(page.getByText("3 tables")).toBeVisible();
 });
 

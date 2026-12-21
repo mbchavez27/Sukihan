@@ -193,6 +193,11 @@ export class CustomerFlow {
 
   private patience(): number { return this.t(PATIENCE) * (this.plan?.help.patience ?? 1); }
 
+  /** Tables with guests at them, on their way, or waiting to be cleared: they can't be moved right now. */
+  get tablesInUse(): ReadonlyArray<number> {
+    return this.host.tables.flatMap((st, i) => (st.kind === "free" ? [] : [i]));
+  }
+
   /** Seats indexes with someone sitting (or walking) to them; servers and requests aim here. */
   get busySeats(): ReadonlyArray<number> {
     return this.parties.flatMap((p) => (p.table !== undefined && AT_TABLE.includes(p.phase) ? this.seatsAt(p.table).slice(0, p.members.length) : []));

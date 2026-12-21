@@ -50,6 +50,7 @@ const ICONS = {
   pixel: '<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/>',
   chef: '<path d="M7 14a4 4 0 0 1-1-7.8A4.5 4.5 0 0 1 12 4a4.5 4.5 0 0 1 6 2.2A4 4 0 0 1 17 14"/><path d="M7 14v6h10v-6M7 17h10"/>',
   burger: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  move: '<path d="M12 3v18M3 12h18"/><path d="m9 6 3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/>',
   muted: '<path d="M4 10v4h4l5 4V6L8 10H4z"/><path d="M17 9l5 6M22 9l-5 6"/>',
   /** A tied coin bag with a peso mark: the cash card. */
   coin: '<path d="M9 4h6l-1.5 3h-3z"/><path d="M10.5 7C6 9 4 13 4.5 16.5 5 19.5 8 21 12 21s7-1.5 7.5-4.5C20 13 18 9 13.5 7"/><path d="M10.5 11.5v6M10.5 11.5h2a1.6 1.6 0 0 1 0 3.2h-2M9 13h5"/>',

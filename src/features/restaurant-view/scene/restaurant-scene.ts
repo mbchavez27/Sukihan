@@ -1,7 +1,10 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { CSS2DObject, CSS2DRenderer } from "three/examples/jsm/renderers/CSS2DRenderer.js";
-import { dateOf, floorFor, floorSpots, type DecorId, type FloorSpots, type GameState, type RequestKind, type StageLevel } from "@/features/restaurant";
+import {
+  CELL, dateOf, floorFor, floorSpots, footprint, gridSize, isOpenTile, pieceName, placedPieces, spotOf, tileAt,
+  type Cell, type DecorId, type FloorPlan, type FloorSpots, type GameState, type Piece, type RequestKind, type StageLevel,
+} from "@/features/restaurant";
 import { peso } from "@/lib/format";
 import type { Rng } from "@/lib/rng";
 import { ROAD_OFFSET, ROAD_WIDTH, layoutFor, seatsFor, type Layout } from "../domain/layout";
@@ -52,7 +55,20 @@ export interface RestaurantSceneHandlers {
   readonly onPaid: (amount: number, inspector: boolean) => void;
   /** Something happened at the host stand (a party picked, seated, a table cleared). */
   readonly onHost: (event: HostEvent) => void;
+  /** Ayos mode: the player picked a piece to move, or tapped a floor tile. */
+  readonly onArrange?: (event: ArrangeEvent) => void;
 }
+
+export type ArrangeEvent = { readonly kind: "pick"; readonly piece: Piece } | { readonly kind: "tile"; readonly cell: Cell };
+
+/** What the Ayos overlay shows: the plan, the piece in hand, and pieces that can't move right now. */
+export interface ArrangeView {
+  readonly plan: FloorPlan;
+  readonly selected?: Piece;
+  readonly locked: ReadonlyArray<Piece>;
+}
+
+const pieceKey = (p: Piece): string => (p.kind === "item" ? `item:${p.id}` : `${p.kind}:${p.index}`);
 
 /**
  * The game's main screen: your restaurant in 3D, rebuilt piece by piece as you buy things,
@@ -76,6 +92,12 @@ export class RestaurantScene {
   private readonly resizeObserver: ResizeObserver;
   private layout?: Layout;
   private keys = { room: "", tables: "", decor: "", staff: "" };
+  /** The Ayos overlay: floor tiles, the piece in hand, and a Move tag over every piece. */
+  private readonly ayos = new THREE.Group();
+  private ayosChips: CSS2DObject[] = [];
+  private ayosView?: ArrangeView;
+  private stage: StageLevel = 0;
+  private pointerDown?: { x: number; y: number };
   private seats: ReturnType<typeof seatsFor> = [];
   private built = { tables: 0, stoves: 0 };
   /** Where tables, stoves and floor decor stand, from the floor plan. */
@@ -135,12 +157,22 @@ export class RestaurantScene {
     this.road = road;
 
     this.flow = new CustomerFlow(this.crowd, rng, (e) => this.handlers.onHost(e), (j) => this.staffJob(j), (e) => this.kitchenEvent(e), (p) => this.pay(p));
-    this.scene.add(this.rain);
+    this.scene.add(this.rain, this.ayos);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     Object.assign(this.controls, { enablePan: false, enableDamping: true, dampingFactor: 0.08, minPolarAngle: 0.3, maxPolarAngle: 1.25, rotateSpeed: 0.6 });
     this.controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_ROTATE };
     this.controls.addEventListener("start", () => { this.flight = undefined; });
+    // In Ayos a tap on the floor drops the piece in hand there; a drag still turns the camera.
+    const canvas = this.renderer.domElement;
+    canvas.addEventListener("pointerdown", (e) => { this.pointerDown = { x: e.clientX, y: e.clientY }; });
+    canvas.addEventListener("pointerup", (e) => {
+      const down = this.pointerDown;
+      this.pointerDown = undefined;
+      if (!this.ayosView?.selected || !down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) return;
+      const cell = this.floorTileAt(e.clientX, e.clientY);
+      if (cell) this.handlers.onArrange?.({ kind: "tile", cell });
+    });
 
     if (new URLSearchParams(location.search).has("perf")) {
       const el = document.createElement("div");
@@ -184,6 +216,7 @@ export class RestaurantScene {
     const layout = this.layout;
     if (!layout) return;
     const plan = floorFor(s);
+    this.stage = s.stage;
     this.spots = floorSpots(plan);
     const tablesKey = JSON.stringify([plan.tables, plan.stoves]);
     if (tablesKey !== this.keys.tables) { this.keys.tables = tablesKey; this.buildFurniture(layout, sameRoom); }
@@ -321,6 +354,78 @@ export class RestaurantScene {
   }
 
   // ---------- building ----------
+
+  /** Shows or hides the Ayos overlay. Call again after every change to redraw it. */
+  setArranging(view: ArrangeView | undefined): void {
+    clearGroup(this.ayos);
+    for (const c of this.ayosChips) c.removeFromParent();
+    this.ayosChips = [];
+    this.ayosView = view;
+    this.labels.domElement.classList.toggle("arranging", !!view);
+    if (!view) return;
+    const { plan } = view;
+    const grid = gridSize(plan.stage);
+    const tiles: Array<{ x: number; z: number; kitchen: boolean }> = [];
+    for (let r = 0; r < grid.rows; r++) for (let c = 0; c < grid.cols; c++) {
+      const open = isOpenTile(plan.stage, { c, r });
+      if (open) tiles.push({ x: grid.x0 + (c + 0.5) * CELL, z: grid.z0 + (r + 0.5) * CELL, kitchen: open === "kitchen" });
+    }
+    const tileGeo = new THREE.PlaneGeometry(CELL * 0.86, CELL * 0.86).rotateX(-Math.PI / 2);
+    const mesh = new THREE.InstancedMesh(tileGeo, new THREE.MeshBasicMaterial({ color: "#fbf7ee", transparent: true, opacity: 0.42, depthWrite: false }), tiles.length);
+    const m = new THREE.Matrix4();
+    tiles.forEach((tile, i) => { m.makeTranslation(tile.x, 0.025, tile.z); mesh.setMatrixAt(i, m); mesh.setColorAt(i, new THREE.Color(tile.kitchen ? "#f2b705" : "#fbf7ee")); });
+    mesh.userData.baked = true;
+    this.ayos.add(mesh);
+    const locked = new Set(view.locked.map(pieceKey));
+    for (const { piece, at } of placedPieces(plan)) {
+      const key = pieceKey(piece), on = view.selected && pieceKey(view.selected) === key;
+      if (on) this.ayos.add(this.footprintMesh(plan.stage, piece, at, "#2f9e5b", 0.5));
+      const spot = spotOf(plan.stage, piece, at);
+      const b = document.createElement("button");
+      b.className = `ayos-chip${on ? " on" : ""}`;
+      b.dataset.piece = key;
+      b.dataset.cell = `${at.c},${at.r}`;
+      b.setAttribute("aria-pressed", String(!!on));
+      b.setAttribute("aria-label", `${on ? "Moving" : "Move"} ${pieceName(piece)}`);
+      b.textContent = on ? "Moving" : "Move";
+      if (locked.has(key)) { b.disabled = true; b.title = "Guests are here. Move it when they leave."; b.textContent = "In use"; }
+      b.addEventListener("click", (e) => { e.stopPropagation(); this.handlers.onArrange?.({ kind: "pick", piece }); });
+      const obj = new CSS2DObject(wrap(b));
+      obj.element.classList.add("ayos-chip-wrap");
+      obj.position.set(spot.x, piece.kind === "stove" ? 1.9 : 1.35, spot.z);
+      this.scene.add(obj);
+      this.ayosChips.push(obj);
+    }
+  }
+
+  /** A red flash where a piece can't go. */
+  flashBadSpot(piece: Piece, at: Cell): void {
+    if (!this.ayosView) return;
+    const flash = this.footprintMesh(this.ayosView.plan.stage, piece, at, "#d62f3c", 0.55);
+    this.ayos.add(flash);
+    setTimeout(() => { flash.removeFromParent(); flash.geometry.dispose(); }, 650);
+  }
+
+  /** Tables currently in use by guests, so Ayos can lock them. */
+  get tablesInUse(): ReadonlyArray<number> { return this.flow.tablesInUse; }
+
+  private footprintMesh(stage: StageLevel, piece: Piece, at: Cell, color: string, opacity: number): THREE.Mesh {
+    const { w, h } = footprint(stage, piece);
+    const grid = gridSize(stage);
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w * CELL - 0.06, h * CELL - 0.06).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false }));
+    mesh.position.set(grid.x0 + (at.c + w / 2) * CELL, 0.035, grid.z0 + (at.r + h / 2) * CELL);
+    mesh.userData.baked = true;
+    return mesh;
+  }
+
+  private floorTileAt(clientX: number, clientY: number): Cell | undefined {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(ndc, this.camera);
+    const hit = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
+    return hit ? tileAt(this.stage, hit.x, hit.z) : undefined;
+  }
 
   private buildRoom(stage: StageLevel, brand: string, hasSign: boolean, menu: ReadonlyArray<MenuItem>): void {
     const layout = layoutFor(stage);
