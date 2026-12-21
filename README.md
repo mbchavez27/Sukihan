@@ -8,13 +8,15 @@ A simple restaurant game. Start with a street stall, two plastic tables and one 
 
 - **Three numbers:** money, stars (how happy customers are) and fame (how many people know you).
 - **One Shop** with five tabs: Tables, Kitchen, Staff, Menu and Decor. Every item says what it does in plain words and appears in the restaurant right away.
-- **One goal at a time** in the bar at the top, with a reward.
+- **One goal at a time** with a reward, kept in **Lista** with the chika. The Lista button shows the goal's progress bar and a dot when there's new chika.
+- **Chika that helps:** Lista › Chika leads with up to three tips built from your restaurant (the top problem, the weakest star, the next goal), each with a *Show me* button, then the news feed.
+- **Status at a glance:** the top-left card says how it's going right now, e.g. "Open · 2 of 9 tables free · 3 in line · 1 to clear", or "Closed · opens 10 AM", in red when something needs you. With a mouse, hover the stars, fame, date, status and cash for what they mean, and hover a table to see what it's doing.
 - **Problem bubbles** float over the restaurant ("It's dirty!", "9 people left!"). Tap one to open the Shop on the item that fixes it.
 - **Business days** last 20 seconds. Each ends with a short summary and one tip, which you can turn off.
 - **Growing places:** Street stall → Carinderia → Restaurant → Big restaurant. Each move gives a bigger room, room for more stoves, and unlocks dishes and decor.
 - **Your floor, your layout (Ayos):** tables, stoves and floor decor stand on a half-metre grid. There's no fixed table cap: you can buy another table while one fits with a walkway from the door to the kitchen and to every table. Tap **Ayos** (Negosyo › Bili) to pick pieces up and move them; tables with guests stay put until they leave. A stall fits about 9 tables, a carinderia about 12.
 - **Numbers that explain themselves:** every heading on the morning card has a **?** with today's numbers (extra guests from the special, guests and sales at each price, palengke against supplier in pesos, why the plate guess is what it is). Tap your **stars** to see the five things customers rate and what to fix first. Dishes show profit per plate, payback, and *Top kita* / *Paborito* badges.
-- **First-day tutorial:** a coach bubble walks new players through one morning and one table (seat, order, serve, bill, clear), then the stars and Ayos. Guests stay patient while it runs. Skip it any time, or replay it from How to play.
+- **First-day tutorial:** a coach bubble walks new players through one morning and one table (seat, order, serve, bill, clear), then the stars and Ayos. Guests stay patient while it runs. New players choose "Show me how" or "I know how to play" on the welcome card; the coach can also be skipped any time, and the Tutorial switch in the menu turns it off or back on.
 
 ### After Act 1: two trophy tracks, played together
 
@@ -133,7 +135,7 @@ street around you has shophouses, apartments, power lines, traffic and people (`
 ## Look and feel
 
 - **Design system:** a clean, light base in sili red with a Filipino street layer on top (fiesta, karton, sari-sari, banig, jeepney), one motif per screen. Documented in [`docs/design-system.md`](docs/design-system.md); asset licenses in [`ASSETS_LICENSES.md`](ASSETS_LICENSES.md).
-- **Two hubs:** the bottom bar is just cash, **Kusina** (menu, gear, chefs), **Negosyo** (shop, goals, chika, map) and the clock. Each evening a **Suki deal** offers three items at a quarter off; pick one or skip.
+- **Three hubs:** the bottom bar is just cash, **Kusina** (menu, gear, chefs), **Lista** (chika and goals), **Negosyo** (shop, spoons, map) and the clock. Each evening a **Suki deal** offers three items at a quarter off; pick one or skip.
 - **Pixel food art:** every dish is a 16×16 sprite (`features/food-art/sprites.ts`), shown on plates, in orders, in the Shop menu and in the morning prep card.
 - **Pixel mode:** the 3D scene renders at a third (half on phones) of the screen resolution and scales up without smoothing. Toggle it with the grid button under the fame card.
 - **Carinderia props:** ulam chalkboard (lists your menu), rice kaldero, stand fan, condiment trays (patis, toyo, suka, calamansi), banig placemats, a parked tricycle and the "Bawal ang mangutang" sign. Buyable extras: banderitas, sorbetes cart, capiz lamps.

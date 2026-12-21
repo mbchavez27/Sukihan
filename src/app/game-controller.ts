@@ -19,7 +19,7 @@ const HOW_TO_PLAY = `<h2>How to play</h2>
   <p><b>Every morning</b>, pick a special and how much food to cook.</p>
   <p><b>You run the floor.</b> Tap a waiting group, then a table that fits. Tap <b>Order</b>, then <b>Serve</b> when the plate is ready, then <b>Bill</b> to get paid, then <b>Clear</b>. Nobody helps until you hire them, and guests who wait too long leave without paying.</p>
   <p><b>During service</b>, bubbles pop up: complaints, spills, plates waiting, fires, VIPs. <b>Tap them before the ring runs out.</b></p>
-  <p><b>After closing</b>, buy things in <b>Negosyo</b> to grow. Tap <b>Ayos</b> there to arrange tables, stoves and decor on the floor: fit more tables and you serve more people. Follow the goal at the top. Your dream: three Golden Spoons.</p>
+  <p><b>After closing</b>, buy things in <b>Negosyo</b> to grow. Tap <b>Ayos</b> there to arrange tables, stoves and decor on the floor: fit more tables and you serve more people. Tap <b>Lista</b> for your next goal and tips on what to fix. Your dream: three Golden Spoons.</p>
   <p><b>Not sure why?</b> Tap any <b>?</b> on the morning card for today's numbers, and tap your <b>stars</b> to see what customers liked and what to fix.</p>`;
 const TRACKS_OPEN = `<h2>Two trophy tracks are open!</h2>
   <p><b>Golden Spoons:</b> make this the best restaurant in the country. Tap <b>Spoons</b> to see what the inspector wants.</p>
@@ -51,6 +51,7 @@ export class GameController {
   private lastFrame = performance.now();
   private lastHud = 0;
   private hudDirty = true;
+  private lastStatus = 0;
   /** Today's live requests: waiting to pop, on screen (with seconds left), and the ones handled. */
   private requests: ServiceRequest[] = [];
   private live = new Map<number, { left: number; el: HTMLElement }>();
@@ -125,17 +126,20 @@ export class GameController {
         pixelArt: s.pixelArt,
         onSound: (on) => { s.muted = !on; this.sound.setMuted(!on); this.save(); },
         onPixelArt: (on) => { s.pixelArt = on; this.scene.setPixelArt(on); this.save(); },
+        tutorial: s.tutorial !== undefined,
+        onTutorial: (on) => {
+          if (!on) return this.hud.skipTutorial();
+          // The walkthrough starts from the next morning card.
+          s.tutorial = 0;
+          this.save();
+          this.hud.toast("The tutorial starts tomorrow morning.", "good");
+        },
       },
     });
   }
 
   private showHowToPlay(): void {
-    const s = this.state;
-    this.hud.dialog.card(HOW_TO_PLAY, [
-      { label: "Back", onChoose: () => {} },
-      // The walkthrough starts from the next morning card.
-      ...(s ? [{ label: "Play the tutorial again", onChoose: () => { s.tutorial = 0; this.save(); this.hud.toast("The tutorial starts tomorrow morning.", "good"); } }] : []),
-    ]);
+    this.hud.dialog.card(HOW_TO_PLAY, [{ label: "Back", onChoose: () => {} }]);
   }
 
   private begin(brand: string): void {
@@ -158,7 +162,11 @@ export class GameController {
     this.hud.setProblem(topProblem(s, s.history.at(-1)));
     this.hud.render(true);
     const inProgress = fresh ? undefined : parseDayInProgress(readJson(DAY_KEY), s);
-    if (fresh) this.hud.dialog.card(HOW_TO_PLAY, [{ label: "Open for business", onChoose: () => this.openDay() }]);
+    // New players pick: walk through the first day, or jump straight in.
+    if (fresh) this.hud.dialog.card(HOW_TO_PLAY, [
+      { label: "Show me how", onChoose: () => this.openDay() },
+      { label: "I know how to play", onChoose: () => { s.tutorial = undefined; this.openDay(); } },
+    ]);
     else if (inProgress) this.resumeDay(inProgress);
     else this.openDay();
     this.save();
@@ -178,6 +186,7 @@ export class GameController {
     for (const id of [...this.live.keys()]) this.missRequest(id, false);
     this.requests = [];
     this.today = undefined;
+    this.hud.setFloorStatus(undefined, "morning");
     this.dayClock = 0;
     this.paidToday = 0;
     this.hud.setServiceMode(false);
@@ -202,6 +211,7 @@ export class GameController {
 
   /** The morning: the prep card (or the automatic plan), then the doors open. */
   private openDay(): void {
+    this.hud.setFloorStatus(undefined, "morning");
     const s = this.state;
     if (!s) return;
     this.scene.sync(s);
@@ -282,6 +292,7 @@ export class GameController {
     const booked = closeDay(s, day, this.paidToday, service);
     rollForecast(s, this.rng);
     this.today = undefined;
+    this.hud.setFloorStatus(undefined, "night");
     const loss = lossOf(s);
     if (loss) return this.gameOver(s, loss.title, loss.line);
     this.claimGoals(s, true);
@@ -496,6 +507,11 @@ export class GameController {
       this.tickRequests(realDt);
       if (this.dayClock >= DAY_SECONDS) this.closeDayAndReport();
       else if (now - this.lastDaySave > DAY_SAVE_MS) { this.lastDaySave = now; this.save(); }
+    }
+    // The status line follows the floor live, a few times a second.
+    if (this.today && now - this.lastStatus > 250) {
+      this.lastStatus = now;
+      this.hud.setFloorStatus(this.scene.floorStatus);
     }
     if (this.hudDirty && now - this.lastHud > HUD_REFRESH_MS) {
       this.hud.render(false, this.paidToday);

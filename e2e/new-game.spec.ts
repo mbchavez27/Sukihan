@@ -5,15 +5,16 @@ async function openStall(page: Page, name = "Lutong Bahay") {
   await page.getByRole("button", { name: "New game" }).click();
   await page.getByLabel("Name your restaurant").fill(name);
   await page.getByRole("button", { name: "Open the stall" }).click();
-  await page.getByRole("button", { name: "Open for business" }).click();
-  await page.getByRole("button", { name: "Skip tutorial" }).click();
+  await page.getByRole("button", { name: "I know how to play" }).click();
   await page.getByRole("button", { name: "Open at 10 AM" }).click();
 }
 
 test("a new player sees their stall, the first goal and can buy a table", async ({ page }) => {
   await openStall(page);
   await expect(page.locator("#hud-brand")).toHaveText("Lutong Bahay");
-  await expect(page.locator("#hud-goal")).toContainText("Serve 60 customers");
+  // The card says how it's going right now.
+  await expect(page.locator("#hud-status")).toContainText(/Open · \d+ of 2 tables free · \d+ in line/);
+  await expect(page.getByRole("button", { name: /^Lista: goals and chika\. Goal: Serve 60 customers/ })).toBeVisible();
 
   await page.getByRole("button", { name: "Negosyo" }).click();
   await page.locator("#item-table").getByRole("button", { name: "₱2,500" }).click();
@@ -22,19 +23,19 @@ test("a new player sees their stall, the first goal and can buy a table", async 
   await expect(page.getByRole("region", { name: "Arrange your place" })).toContainText("Moving: Table 3");
   await page.getByRole("button", { name: "Done" }).click();
   await page.getByRole("button", { name: "Negosyo" }).click();
-  await expect(page.getByText("3 tables")).toBeVisible();
+  await expect(page.getByText("3 tables", { exact: true })).toBeVisible();
 });
 
-test("the bottom bar has two hubs: Kusina for food, Negosyo for the business", async ({ page }) => {
+test("the bottom bar has three hubs: Kusina for food, Lista for goals and chika, Negosyo for the business", async ({ page }) => {
   await openStall(page, "Hub Test");
   await page.getByRole("button", { name: "Pause" }).click();
   await page.getByRole("button", { name: "Kusina" }).click();
   await expect(page.getByRole("tab", { name: "Menu" })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("region", { name: "Kusina" })).toContainText("Lumpiang Shanghai");
-  await page.getByRole("button", { name: "Negosyo" }).click();
+  await page.getByRole("button", { name: /^Lista/ }).click();
   await page.getByRole("tab", { name: "Goals" }).click();
   await expect(page.getByRole("region", { name: "Goals" })).toContainText("Hire a server");
-  await page.getByRole("tab", { name: "Bili" }).click();
+  await page.getByRole("button", { name: "Negosyo" }).click();
   await page.getByRole("button", { name: "Staff", exact: true }).click();
   await expect(page.locator("#item-server")).toBeVisible();
 });
@@ -81,8 +82,7 @@ test("the morning prep lets you pick a special, a market and how much to cook", 
   await page.getByRole("button", { name: "New game" }).click();
   await page.getByLabel("Name your restaurant").fill("Prep Test");
   await page.getByRole("button", { name: "Open the stall" }).click();
-  await page.getByRole("button", { name: "Open for business" }).click();
-  await page.getByRole("button", { name: "Skip tutorial" }).click();
+  await page.getByRole("button", { name: "I know how to play" }).click();
   await expect(page.getByRole("heading", { name: "Good morning!" })).toBeVisible();
   await expect(page.getByText("Monday, January 4")).toBeVisible();
   await page.getByRole("button", { name: /^Tapsilog/ }).click();
@@ -107,8 +107,7 @@ test("the date opens a calendar with paydays marked", async ({ page }) => {
   await page.getByRole("button", { name: "New game" }).click();
   await page.getByLabel("Name your restaurant").fill("Kalendaryo");
   await page.getByRole("button", { name: "Open the stall" }).click();
-  await page.getByRole("button", { name: "Open for business" }).click();
-  await page.getByRole("button", { name: "Skip tutorial" }).click();
+  await page.getByRole("button", { name: "I know how to play" }).click();
   await page.getByRole("button", { name: "Open at 10 AM" }).click();
   await page.getByRole("button", { name: "Pause" }).click();
   await page.getByRole("button", { name: "Open the calendar" }).click();
@@ -137,8 +136,7 @@ test("starting over from the menu asks first", async ({ page }) => {
   await page.getByRole("button", { name: "Yes, start over" }).click();
   await page.getByLabel("Name your restaurant").fill("New Stall");
   await page.getByRole("button", { name: "Open the stall" }).click();
-  await page.getByRole("button", { name: "Open for business" }).click();
-  await page.getByRole("button", { name: "Skip tutorial" }).click();
+  await page.getByRole("button", { name: "I know how to play" }).click();
   await page.getByRole("button", { name: "Open at 10 AM" }).click();
   await expect(page.locator("#hud-brand")).toHaveText("New Stall");
 });
@@ -158,23 +156,32 @@ test("reloading mid-day picks the day up where it was", async ({ page }) => {
   await expect(page.locator("#hud-time")).not.toHaveText("10:00 AM");
 });
 
-test("the chika note can be closed, and fades by itself after a few seconds", async ({ page }, testInfo) => {
-  test.skip(testInfo.project.name === "phone", "Phones already hide the chika while serving.");
-  // A paused clock: the 8-second fade only happens when the test says so, however slow the machine.
-  await page.clock.install({ time: new Date("2027-01-04T08:00:00") });
-  await page.clock.pauseAt(new Date("2027-01-04T08:00:01"));
+test("new chika lights a dot on Lista, and the chika tab leads with tips you can act on", async ({ page }) => {
   await openStall(page, "Chika Test");
-  const chika = page.locator("#hud-chika");
-  await expect(chika).toContainText("Chika Test opens its first stall");
-  await page.getByRole("button", { name: "Hide this chika" }).click();
-  await expect(chika).toBeHidden();
+  await page.getByRole("button", { name: "Pause" }).click();
+  const lista = page.getByRole("button", { name: /^Lista/ });
+  await expect(lista).toHaveAttribute("aria-label", /New chika$/);
+  await lista.click();
+  const panel = page.getByRole("region", { name: "Chika" });
+  await expect(panel).toContainText("Payo ng kapitbahay");
+  await expect(panel).toContainText("Next goal: Serve 60 customers");
+  await expect(panel).toContainText("Chika Test opens its first stall");
+  await expect(lista).not.toHaveAttribute("aria-label", /New chika$/);
+  // A tip's button goes straight to the fix.
+  await panel.getByRole("button", { name: "Show me" }).first().click();
+  await expect(page.getByRole("region", { name: /Shop|Kusina/ })).toBeVisible();
+});
 
-  await page.reload();
-  await page.getByRole("button", { name: "Continue" }).click();
-  await expect(chika).toBeVisible();
-  // Jump the clock (fires the fade timer) instead of drawing 9 seconds of 3D frames.
-  await page.clock.fastForward(9_000);
-  await expect(chika).toBeHidden();
+test("with a mouse, the status card explains its numbers on hover", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "phone", "Hover tips are for mouse players.");
+  await openStall(page, "Hover Test");
+  await page.getByRole("button", { name: "Pause" }).click();
+  const fame = page.locator(".fame-chip");
+  await expect(fame).toHaveAttribute("data-tip", /people want to eat here tomorrow/);
+  await fame.hover();
+  const tip = await fame.evaluate((el) => getComputedStyle(el, "::after").content);
+  expect(tip).toContain("people want to eat here tomorrow");
+  await expect(page.locator("#hud-money")).toHaveAttribute("data-tip", /in wages and rent/);
 });
 
 test("tapping the stars explains what customers liked and what to fix", async ({ page }) => {
@@ -182,8 +189,7 @@ test("tapping the stars explains what customers liked and what to fix", async ({
   await page.getByRole("button", { name: "New game" }).click();
   await page.getByLabel("Name your restaurant").fill("Stars Test");
   await page.getByRole("button", { name: "Open the stall" }).click();
-  await page.getByRole("button", { name: "Open for business" }).click();
-  await page.getByRole("button", { name: "Skip tutorial" }).click();
+  await page.getByRole("button", { name: "I know how to play" }).click();
   await page.getByRole("button", { name: "Open at 10 AM" }).click();
   await page.getByRole("button", { name: "Pause" }).click();
   await page.getByRole("button", { name: "Why these stars?" }).click();

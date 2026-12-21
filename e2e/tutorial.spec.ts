@@ -5,7 +5,7 @@ async function newGame(page: Page) {
   await page.getByRole("button", { name: "New game" }).click();
   await page.getByLabel("Name your restaurant").fill("Turo Test");
   await page.getByRole("button", { name: "Open the stall" }).click();
-  await page.getByRole("button", { name: "Open for business" }).click();
+  await page.getByRole("button", { name: "Show me how" }).click();
 }
 
 const coach = (page: Page) => page.locator(".coach-bubble");
@@ -44,4 +44,20 @@ test("skipping the tutorial hides it for good", async ({ page }) => {
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.locator("#hud-time")).toBeVisible();
   await expect(coach(page)).toBeHidden();
+});
+
+test("players who know how can skip it up front, and turn it back on from the menu", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "New game" }).click();
+  await page.getByLabel("Name your restaurant").fill("Alam Ko Na");
+  await page.getByRole("button", { name: "Open the stall" }).click();
+  await page.getByRole("button", { name: "I know how to play" }).click();
+  await expect(page.getByRole("heading", { name: "Good morning!" })).toBeVisible();
+  await expect(coach(page)).toBeHidden();
+  await page.getByRole("button", { name: "Open at 10 AM" }).click();
+  await page.getByRole("button", { name: "Main menu" }).click();
+  const sw = page.getByRole("switch", { name: "Tutorial" });
+  await expect(sw).toHaveAttribute("aria-checked", "false");
+  await sw.click();
+  await expect(sw).toHaveAttribute("aria-checked", "true");
 });

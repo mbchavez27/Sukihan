@@ -102,6 +102,9 @@ export class RestaurantScene {
   private built = { tables: 0, stoves: 0 };
   /** Where tables, stoves and floor decor stand, from the floor plan. */
   private spots: FloorSpots = { tables: [], stoves: [], items: {} };
+  private lastHover = 0;
+  private lastHoverText = 0;
+  private hoverTag?: { obj: CSS2DObject; el: HTMLElement; table: number };
   private cooks: Walker[] = [];
   private servers: Walker[] = [];
   private cleaners: Walker[] = [];
@@ -173,6 +176,15 @@ export class RestaurantScene {
       const cell = this.floorTileAt(e.clientX, e.clientY);
       if (cell) this.handlers.onArrange?.({ kind: "tile", cell });
     });
+    // With a mouse, hovering a table shows what it's doing. Touch has the tags already.
+    canvas.addEventListener("pointermove", (e) => {
+      if (e.pointerType !== "mouse" || e.buttons) return;
+      const now = performance.now();
+      if (now - this.lastHover < 100) return;
+      this.lastHover = now;
+      this.hoverTable(e.clientX, e.clientY);
+    });
+    canvas.addEventListener("pointerleave", () => this.hoverTable());
 
     if (new URLSearchParams(location.search).has("perf")) {
       const el = document.createElement("div");
@@ -326,6 +338,13 @@ export class RestaurantScene {
 
   /** `gameDt` is game seconds since the last frame (0 while paused). `dayProgress` tints the light. */
   frame(timeMs: number, gameDt: number, dayProgress: number): void {
+    // Keep a hovered table's words fresh while the mouse rests on it.
+    const hov = this.hoverTag;
+    if (hov && timeMs - this.lastHoverText > 300) {
+      this.lastHoverText = timeMs;
+      const text = this.flow.tableStatus(hov.table);
+      if (text && hov.el.textContent !== text) hov.el.textContent = text;
+    }
     const dt = Math.min(0.1, (timeMs - (this.lastMs || timeMs)) / 1000);
     this.lastMs = timeMs;
     this.clock += gameDt;
@@ -361,6 +380,7 @@ export class RestaurantScene {
     for (const c of this.ayosChips) c.removeFromParent();
     this.ayosChips = [];
     this.ayosView = view;
+    if (view) this.hoverTable();
     this.labels.domElement.classList.toggle("arranging", !!view);
     if (!view) return;
     const { plan } = view;
@@ -409,6 +429,39 @@ export class RestaurantScene {
   /** Tutorial mode: guests don't lose patience. */
   setCalm(on: boolean): void { this.flow.calm = on; }
 
+  /** Shows (or hides, with no point) the status tag over the table under the mouse. */
+  private hoverTable(clientX?: number, clientY?: number): void {
+    let table = -1;
+    if (clientX !== undefined && clientY !== undefined && !this.ayosView) {
+      const hit = this.floorPoint(clientX, clientY);
+      if (hit) {
+        let best = 0.9;
+        this.spots.tables.forEach((sp, i) => { const d = Math.hypot(sp.x - hit.x, sp.z - hit.z); if (d < best) { best = d; table = i; } });
+      }
+    }
+    const text = table >= 0 ? this.flow.tableStatus(table) : undefined;
+    const spot = this.spots.tables[table];
+    if (!text || !spot) {
+      this.hoverTag?.obj.removeFromParent();
+      this.hoverTag = undefined;
+      return;
+    }
+    if (!this.hoverTag) {
+      const el = document.createElement("div");
+      el.className = "table-hover-tag";
+      el.setAttribute("role", "status");
+      const obj = new CSS2DObject(wrap(el));
+      this.hoverTag = { obj, el, table };
+    }
+    this.hoverTag.table = table;
+    if (this.hoverTag.el.textContent !== text) this.hoverTag.el.textContent = text;
+    this.hoverTag.obj.position.set(spot.x, 1.35, spot.z);
+    if (!this.hoverTag.obj.parent) this.scene.add(this.hoverTag.obj);
+  }
+
+  /** Live floor numbers for the HUD status line. */
+  get floorStatus(): { free: number; total: number; toClear: number; inLine: number } { return this.flow.floorStatus; }
+
   /** Tables currently in use by guests, so Ayos can lock them. */
   get tablesInUse(): ReadonlyArray<number> { return this.flow.tablesInUse; }
 
@@ -422,12 +475,17 @@ export class RestaurantScene {
   }
 
   private floorTileAt(clientX: number, clientY: number): Cell | undefined {
+    const hit = this.floorPoint(clientX, clientY);
+    return hit ? tileAt(this.stage, hit.x, hit.z) : undefined;
+  }
+
+  /** Where a screen point lands on the floor (y = 0). */
+  private floorPoint(clientX: number, clientY: number): THREE.Vector3 | undefined {
     const rect = this.renderer.domElement.getBoundingClientRect();
     const ndc = new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
     const ray = new THREE.Raycaster();
     ray.setFromCamera(ndc, this.camera);
-    const hit = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
-    return hit ? tileAt(this.stage, hit.x, hit.z) : undefined;
+    return ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3()) ?? undefined;
   }
 
   private buildRoom(stage: StageLevel, brand: string, hasSign: boolean, menu: ReadonlyArray<MenuItem>): void {

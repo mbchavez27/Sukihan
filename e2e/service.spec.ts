@@ -39,8 +39,7 @@ test("you seat a group, take their order, serve the food and collect the bill", 
   await page.getByRole("button", { name: "New game" }).click();
   await page.getByLabel("Name your restaurant").fill("Host Test");
   await page.getByRole("button", { name: "Open the stall" }).click();
-  await page.getByRole("button", { name: "Open for business" }).click();
-  await page.getByRole("button", { name: "Skip tutorial" }).click();
+  await page.getByRole("button", { name: "I know how to play" }).click();
   await page.getByRole("button", { name: "Open at 10 AM" }).click();
   const group = page.getByRole("button", { name: /^Party of \d waiting/ }).first();
   // A new stall is quiet, so step the clock until the first group walks up.

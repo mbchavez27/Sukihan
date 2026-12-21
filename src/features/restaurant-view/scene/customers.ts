@@ -201,6 +201,32 @@ export class CustomerFlow {
     return this.host.tables.flatMap((st, i) => (st.kind === "free" ? [] : [i]));
   }
 
+  /** Live floor numbers for the HUD status line. */
+  get floorStatus(): { free: number; total: number; toClear: number; inLine: number } {
+    const tables = this.host.tables;
+    return {
+      free: tables.filter((st) => st.kind === "free").length,
+      total: tables.length,
+      toClear: tables.filter((st) => st.kind === "dirty").length,
+      inLine: this.parties.filter((p) => p.phase === "queued" && !p.lost).length,
+    };
+  }
+
+  /** What a table is doing, in words, for the mouse-hover tag. */
+  tableStatus(table: number): string | undefined {
+    const st = this.host.tables[table];
+    if (!st) return undefined;
+    const name = `Table ${table + 1}`;
+    if (st.kind === "free") return `${name} · free · ${this.host.capacity(table)} seats`;
+    if (st.kind === "dirty") return `${name} · needs clearing`;
+    const p = this.parties.find((x) => x.table === table && !x.lost && x.phase !== "leaving");
+    const doing: Partial<Record<Phase, string>> = {
+      "to-seat": "guests sitting down", ordering: "ready to order", cooking: "waiting for food",
+      ready: "food is up, serve it", eating: "eating", bill: "wants the bill",
+    };
+    return `${name} · ${(p && doing[p.phase]) ?? "taken"}${p ? ` · ${p.members.length} guest${p.members.length === 1 ? "" : "s"}` : ""}`;
+  }
+
   /** Seats indexes with someone sitting (or walking) to them; servers and requests aim here. */
   get busySeats(): ReadonlyArray<number> {
     return this.parties.flatMap((p) => (p.table !== undefined && AT_TABLE.includes(p.phase) ? this.seatsAt(p.table).slice(0, p.members.length) : []));

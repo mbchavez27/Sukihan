@@ -106,22 +106,9 @@ h2, h3 { font-weight: 800; letter-spacing: -0.01em; }
 .stars-row { font-size: 13px; white-space: nowrap; } .stars-row b { font-size: 13px; margin-left: 2px; }
 .stars { color: var(--coin); letter-spacing: 1px; } .stars .dim { color: var(--line-strong); }
 
-.goal-card { justify-self: center; width: min(460px, 100%); display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto auto; column-gap: 10px; align-items: center; }
-.goal-label { grid-row: 1 / 3; font: 800 11px Nunito, sans-serif; text-transform: uppercase; letter-spacing: .08em; color: var(--sili); }
-.goal-card b { font-size: 14px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .goal-fill { grid-column: 2; display: block; height: 6px; margin-top: 3px; background: var(--surface-2); border-radius: var(--r-pill); overflow: hidden; } .goal-fill i { display: block; height: 100%; background: var(--leaf); border-radius: inherit; transition: width .4s var(--ease); }
-.goal-reward { grid-row: 1 / 3; grid-column: 3; font-weight: 800; font-size: 13px; color: var(--leaf); }
 
 
-.chika { position: absolute; left: 50%; top: calc(env(safe-area-inset-top) + 86px); transform: translateX(-50%); max-width: min(420px, 86vw); background: rgba(255, 255, 255, 0.95); border: 1px solid var(--line); border-radius: var(--r-pill); padding: 4px 6px 4px 14px; box-shadow: var(--e-1); font: 600 12.5px Nunito, sans-serif; color: var(--text-2); text-align: left; pointer-events: auto; display: flex; align-items: center; gap: 4px; }
-.chika[hidden] { display: none; }
-.chika-text { flex: 1; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
-.chika-close { flex: none; display: grid; place-items: center; width: 24px; height: 24px; margin: 0; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--text-3); cursor: pointer; }
-.chika-close:hover { background: var(--surface-2); color: var(--text); }
-.chika-close svg { width: 14px; height: 14px; }
-.chika span.bad { color: var(--sili); } .chika span.good { color: var(--leaf); }
-.chika-text span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.chika.pop { animation: chika-in .3s var(--ease); }
 @keyframes chika-in { from { opacity: 0; transform: translateX(-50%) translateY(-4px); } }
 .sheet-open .chika { display: none; }
 @keyframes pop { from { transform: scale(.85); opacity: 0; } }
@@ -302,8 +289,6 @@ h2, h3 { font-weight: 800; letter-spacing: -0.01em; }
 @media (max-width: 760px) {
   :root { --bar-h: 112px; }
   .hud-top { left: 8px; right: 8px; grid-template-columns: minmax(0, 1fr) auto; }
-  .goal-card { grid-column: 1 / -1; grid-row: 2; justify-self: stretch; width: auto; }
-  .chika { top: calc(env(safe-area-inset-top) + 186px); }
   .brand-card b { font-size: 17px; max-width: 60vw; }
   .hud-bottom { left: 8px; right: 8px; bottom: calc(env(safe-area-inset-bottom) + 8px); gap: 6px; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "money time" "actions actions"; }
   .hb-money { grid-area: money; padding: 6px 12px; } .hb-time { grid-area: time; padding: 6px 8px; } .hb-actions { grid-area: actions; justify-self: center; }
@@ -475,7 +460,6 @@ button, [data-action], .party-tag, .seat-marker, .clear-tag, .order-tag, .serve-
   .brand-card .stars-row b { font-size: 12px; }
   .brand-card small { font-size: 11px; }
   .hud-settings button { width: 34px; height: 34px; } .hud-settings svg { width: 16px; height: 16px; }
-  .goal-card { padding: 6px 8px; }
   .track { padding: 4px 8px; } .track b { font-size: 12px; }
   .track-hint { display: none; }
   .hud-toasts { top: calc(env(safe-area-inset-top) + 186px); }
@@ -709,7 +693,6 @@ i.pay { color: var(--leaf); } i.hol { color: var(--sili); }
 #hud-brand { font-size: 19px; }
 #hud-cash { font-size: 24px; letter-spacing: 0; }
 @media (max-width: 600px) { #hud-brand { font-size: 15px; } #hud-cash { font-size: 17px; } .coin-bag { width: 32px; height: 32px; } .coin-bag svg { width: 20px; height: 20px; } .hb-money { gap: 7px; padding-right: 10px; } }
-.goal-label { font-size: 12px; letter-spacing: .04em; }
 .big-stat b { font-size: 34px; }
 
 /* HUD cards and the bottom cards are paper stickers. */
@@ -768,7 +751,6 @@ i.pay { color: var(--leaf); } i.hol { color: var(--sili); }
   background-color: var(--surface); background-image: var(--paper-dots); background-size: 7px 7px; border: var(--bw-sm) solid var(--ink); }
 .toast { box-shadow: var(--e-1); transform: rotate(-1deg); animation: pop2 .3s var(--ease-bounce); }
 .toast:nth-child(2n) { transform: rotate(1deg); }
-.chika { box-shadow: var(--e-1); }
 .problem-bubble { border-width: var(--bw); border-radius: var(--r-wobble); box-shadow: var(--e-1); }
 .problem-bubble::after { background: var(--surface); border-right: var(--bw) solid var(--ink); border-bottom: var(--bw) solid var(--ink); bottom: -8px; }
 .problem-bubble em { border: var(--bw-sm) solid var(--ink); }
@@ -926,3 +908,48 @@ button.stars-row:hover { background: var(--surface-2); }
 @keyframes coach-in { from { opacity: 0; transform: translateY(6px) scale(.96); } }
 @keyframes coach-pulse { 50% { outline-color: var(--sili); outline-offset: 6px; } }
 @media (prefers-reduced-motion: reduce) { .coach-bubble, .coach-glow { animation: none; } }
+
+/* ───────────────────────── Status card, hover tips, Lista hub ───────────────────────── */
+.hud-settings { grid-column: 3; }
+.brand-card .star-word { font-size: 11px; font-weight: 800; color: var(--text-2); }
+.fame-chip { pointer-events: auto; }
+.status-line { display: block; margin-top: 3px; max-width: 46vw; font-size: 12px; font-weight: 800; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: auto; }
+.status-line.open { color: var(--leaf); }
+.status-line.alert { color: var(--sili); }
+.status-line::first-letter { text-transform: uppercase; }
+
+/* Hover tips: mouse only. Touch keeps taps for actions. */
+@media (hover: hover) and (pointer: fine) {
+  [data-tip] { position: relative; }
+  [data-tip]:hover::after, [data-tip]:focus-visible::after {
+    content: attr(data-tip); position: absolute; left: 0; top: calc(100% + 8px); z-index: 12; width: max-content; max-width: 260px;
+    padding: 7px 10px; background: var(--ink); color: #fff; border-radius: var(--r-sm, 8px); box-shadow: var(--e-1);
+    font: 700 12px/1.35 Nunito, sans-serif; text-align: left; white-space: normal; text-transform: none; letter-spacing: 0; pointer-events: none;
+  }
+  [data-tip-up]:hover::after, [data-tip-up]:focus-visible::after { top: auto; bottom: calc(100% + 8px); }
+  .status-line[data-tip] { overflow: visible; }
+}
+.status-line:hover { overflow: visible; }
+
+.table-hover-tag { padding: 4px 10px; background: var(--surface); color: var(--text); border: var(--bw, 2px) solid var(--ink); border-radius: var(--r-pill);
+  box-shadow: var(--e-1); font: 800 12px Nunito, sans-serif; white-space: nowrap; pointer-events: none; transform: translateY(-6px); }
+
+.hub-btn.lista { background: #9a6508; }
+.hub-btn.lista:hover, .hub-btn.lista[aria-pressed="true"] { background: #7d5106; }
+.hub-meter { display: block; width: 64%; height: 5px; border-radius: 3px; background: rgba(255,255,255,.35); overflow: hidden; }
+.hub-meter i { display: block; height: 100%; background: #fff; border-radius: inherit; }
+.hub-dot { position: absolute; top: -5px; right: -5px; width: 14px; height: 14px; border-radius: 50%; background: var(--sili); border: 2px solid var(--ink); animation: dot-pop 1.6s ease-in-out infinite; }
+@keyframes dot-pop { 50% { transform: scale(1.25); } }
+@media (max-width: 760px) { .hub-btn.lista { flex-direction: column; gap: 2px; } .hub-meter { width: 56px; } }
+
+.advice-head { margin: 4px 0 6px; font: 400 14px var(--font-sign); letter-spacing: .02em; color: var(--text-2); }
+.advice-list { display: grid; gap: 8px; margin-bottom: 12px; }
+.advice { padding: 10px 12px; background: var(--surface-2); border: var(--bw, 2px) solid var(--ink); border-radius: var(--r-md); box-shadow: var(--e-1); }
+.advice b { display: block; font-size: 14px; }
+.advice p { margin: 2px 0 6px; font-size: 13px; color: var(--text-2); }
+.advice.good { background: var(--leaf-50, #eef7ea); }
+.advice .btn.small { min-height: 32px; padding: 3px 14px; }
+@media (prefers-reduced-motion: reduce) { .hub-dot { animation: none; } }
+.brand-card .stars-row b, .brand-card .fame-chip b { display: inline; }
+.brand-card .stars-row .star-word { display: inline; margin-left: 2px; }
+@media (max-width: 600px) { .status-line { max-width: 100%; } }

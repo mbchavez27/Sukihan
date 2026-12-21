@@ -12,6 +12,7 @@ import { peso, signedPeso } from "@/lib/format";
 import { esc, icon, meter, stars } from "./components/html";
 import { dishBadges, moodBreakdown, paybackPlates, reachableDishes, type MoodBreakdown } from "./domain/explain";
 import { badgeTags } from "./manager";
+import { adviceFor, type Advice } from "./domain/advice";
 
 export const TAB_LABELS: Readonly<Record<ShopTab, string>> = { tables: "Tables", kitchen: "Kitchen", staff: "Staff", menu: "Menu", decor: "Decor" };
 
@@ -47,7 +48,9 @@ function itemCard(s: GameState, item: ShopItem, highlight: boolean): string {
 
 /** The two hubs on the bottom bar. Kusina holds the food side, Negosyo the business side. */
 export type KusinaTab = "menu" | "gear" | "chefs";
-export type NegosyoTab = "bili" | "goals" | "chika" | "spoons";
+export type NegosyoTab = "bili" | "spoons";
+/** The third hub: what to aim for and what people say. */
+export type ListaTab = "goals" | "chika";
 /** The shop tabs that live under Negosyo › Bili, as filter chips. */
 export const BILI_TABS = ["tables", "staff", "decor"] as const satisfies ReadonlyArray<ShopTab>;
 export type BiliTab = (typeof BILI_TABS)[number];
@@ -58,7 +61,7 @@ export const hubOf = (tab: ShopTab): "kusina" | "negosyo" => (tab === "menu" || 
 
 interface HubTab { readonly id: string; readonly label: string; readonly icon: Parameters<typeof icon>[0]; readonly action?: string }
 
-function hubTabs(hub: "kusina" | "negosyo", tabs: ReadonlyArray<HubTab>, current: string, coach?: string): string {
+function hubTabs(hub: "kusina" | "negosyo" | "lista", tabs: ReadonlyArray<HubTab>, current: string, coach?: string): string {
   return `<div class="tabs" role="tablist">${tabs.map((t) => `<button role="tab" aria-selected="${t.id === current}" class="${t.id === coach && t.id !== current ? "coach-tab" : ""}"
     data-action="${t.action ?? "hub-tab"}" data-hub="${hub}" data-tab="${t.id}">${icon(t.icon)}<span>${t.label}</span></button>`).join("")}</div>`;
 }
@@ -97,14 +100,10 @@ export function negosyoPanel(s: GameState, tab: NegosyoTab, bili: BiliTab, highl
   const tracks = franchiseUnlocked(s);
   const tabs = hubTabs("negosyo", [
     { id: "bili", label: "Bili", icon: "shop" },
-    { id: "goals", label: "Goals", icon: "goals" },
-    { id: "chika", label: "Chika", icon: "news" },
     ...(tracks ? [{ id: "spoons", label: "Spoons", icon: "spoon" } as const, { id: "mapa", label: "Mapa", icon: "map", action: "open-map" } as const] : []),
   ], tab, coach?.tab);
   switch (tab) {
     case "bili": return withTabs(sheet("Shop", biliBody(s, bili, highlight, coach?.bili), `${peso(s.cash)} to spend · ${stageOf(s.stage).name}`), tabs);
-    case "goals": return withTabs(goalsPanel(s), tabs);
-    case "chika": return withTabs(newsPanel(s), tabs);
     case "spoons": return withTabs(spoonsPanel(s), tabs);
   }
 }
@@ -144,9 +143,24 @@ export function goalsPanel(s: GameState): string {
   return sheet("Goals", rows + tracks, `Act 1: from stall to restaurant · ${s.goalsDone.length}/${GOALS.length}`);
 }
 
+export function listaPanel(s: GameState, tab: ListaTab): string {
+  const tabs = hubTabs("lista", [
+    { id: "chika", label: "Chika", icon: "news" },
+    { id: "goals", label: "Goals", icon: "goals" },
+  ], tab);
+  return withTabs(tab === "goals" ? goalsPanel(s) : newsPanel(s), tabs);
+}
+
+/** Where an advice card's button goes, as data attributes the HUD's click handler reads. */
+const fixAttrs = (a: Advice): string => !a.fix ? ""
+  : a.fix.kind === "shop" ? `data-fix="shop" data-tab="${a.fix.tab}"${a.fix.item ? ` data-item="${a.fix.item}"` : ""}` : `data-fix="${a.fix.kind}"`;
+
 export function newsPanel(s: GameState): string {
+  const tips = adviceFor(s).map((a) => `<div class="advice ${a.good ? "good" : ""}"><b>${esc(a.title)}</b><p>${esc(a.text)}</p>
+    ${a.fix ? `<button class="btn small" data-action="advice-fix" ${fixAttrs(a)}>Show me</button>` : ""}</div>`).join("");
   const items = s.news.map((n) => `<div class="news ${n.tone}"><small>Day ${n.day}</small><p>${esc(n.text)}</p></div>`).join("");
-  return sheet("Chika", items || '<p class="hint">Nothing yet. Open the stall and see what people say.</p>', "What people are saying");
+  return sheet("Chika", `<h3 class="advice-head">Payo ng kapitbahay</h3><div class="advice-list">${tips}</div>
+    <h3 class="advice-head">Usap-usapan</h3>${items || '<p class="hint">Nothing yet. Open the stall and see what people say.</p>'}`, "Tips for today, and what people are saying");
 }
 
 const spoonIcons = (n: number) => Array.from({ length: MAX_SPOONS }, (_, i) => `<span class="spoon ${i < n ? "won" : ""}" aria-hidden="true"></span>`).join("");
