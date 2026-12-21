@@ -5,11 +5,11 @@ export const esc = (value: string | number): string =>
   String(value).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] ?? c);
 
 export type BarTone = "auto" | "accent" | "warn" | "money";
-const TONE_COLORS: Readonly<Record<Exclude<BarTone, "auto">, string>> = { accent: "var(--sky)", warn: "var(--warn)", money: "var(--good)" };
+const TONE_COLORS: Readonly<Record<Exclude<BarTone, "auto">, string>> = { accent: "var(--sili)", warn: "var(--turmeric)", money: "var(--leaf)" };
 
 export function meter(fraction: number, tone: BarTone = "auto"): string {
   const f = clamp(fraction, 0, 1);
-  const color = tone === "auto" ? (f > 0.66 ? "var(--good)" : f > 0.4 ? "#e8b13a" : "var(--bad)") : TONE_COLORS[tone];
+  const color = tone === "auto" ? (f > 0.66 ? "var(--leaf)" : f > 0.4 ? "var(--turmeric)" : "var(--sili)") : TONE_COLORS[tone];
   return `<span class="meter"><i style="width:${Math.round(f * 100)}%;background:${color}"></i></span>`;
 }
 

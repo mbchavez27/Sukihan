@@ -91,7 +91,7 @@ export class MapScene {
       this.scene.add(obj);
       this.cityLabels.set(city.id, label);
     }
-    this.selector = new THREE.Mesh(new THREE.ConeGeometry(0.4, 0.8, 4), new THREE.MeshStandardMaterial({ color: "#e2704f", emissive: "#e2704f", emissiveIntensity: 0.4 }));
+    this.selector = new THREE.Mesh(new THREE.ConeGeometry(0.4, 0.8, 4), new THREE.MeshStandardMaterial({ color: "#d62f3c", emissive: "#d62f3c", emissiveIntensity: 0.4 }));
     this.selector.rotation.x = Math.PI;
     this.selector.visible = false;
     this.scene.add(this.selector);
@@ -178,7 +178,7 @@ export class MapScene {
   private buildBranches(s: GameState): void {
     this.branches.clear();
     const wall = new THREE.MeshStandardMaterial({ color: "#fbf3e2", flatShading: true });
-    const coral = new THREE.MeshStandardMaterial({ color: "#e2704f", flatShading: true });
+    const coral = new THREE.MeshStandardMaterial({ color: "#d62f3c", flatShading: true });
     const ringMat = new THREE.MeshBasicMaterial({ color: "#ffd27a", transparent: true, opacity: 0.6, depthWrite: false });
     for (const f of s.franchises) {
       const c = CITIES.find((x) => x.id === f.city);

@@ -111,7 +111,9 @@ test("reloading mid-day picks the day up where it was", async ({ page }) => {
 
 test("the chika note can be closed, and fades by itself after a few seconds", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name === "phone", "Phones already hide the chika while serving.");
-  await page.clock.install();
+  // A paused clock: the 8-second fade only happens when the test says so, however slow the machine.
+  await page.clock.install({ time: new Date("2027-01-04T08:00:00") });
+  await page.clock.pauseAt(new Date("2027-01-04T08:00:01"));
   await openStall(page, "Chika Test");
   const chika = page.locator("#hud-chika");
   await expect(chika).toContainText("Chika Test opens its first stall");
@@ -121,6 +123,7 @@ test("the chika note can be closed, and fades by itself after a few seconds", as
   await page.reload();
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(chika).toBeVisible();
-  await page.clock.runFor(9_000);
+  // Jump the clock (fires the fade timer) instead of drawing 9 seconds of 3D frames.
+  await page.clock.fastForward(9_000);
   await expect(chika).toBeHidden();
 });

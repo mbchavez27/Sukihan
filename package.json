@@ -15,7 +15,6 @@
     "geo": "node scripts/build-ph-geo.mjs"
   },
   "dependencies": {
-    "@fontsource/kalam": "^5.3.1",
     "@fontsource/nunito": "^5.3.1",
     "three": "^0.187.0",
     "zod": "^4.6.7"

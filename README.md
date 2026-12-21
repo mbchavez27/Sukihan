@@ -129,6 +129,7 @@ street around you has shophouses, apartments, power lines, traffic and people (`
 
 ## Look and feel
 
+- **Design system:** a clean, light HUD in sili red with Nunito only, documented in [`docs/design-system.md`](docs/design-system.md). The 3D world carries the personality; the UI stays quiet.
 - **Pixel food art:** every dish is a 16×16 sprite (`features/food-art/sprites.ts`), shown on plates, in orders, in the Shop menu and in the morning prep card.
 - **Pixel mode:** the 3D scene renders at a third (half on phones) of the screen resolution and scales up without smoothing. Toggle it with the grid button under the fame card.
 - **Carinderia props:** ulam chalkboard (lists your menu), rice kaldero, stand fan, condiment trays (patis, toyo, suka, calamansi), banig placemats, a parked tricycle and the "Bawal ang mangutang" sign. Buyable extras: banderitas, sorbetes cart, capiz lamps.

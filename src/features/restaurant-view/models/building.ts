@@ -81,11 +81,11 @@ export function createSign(text: string, width: number, color: string): THREE.Me
     ctx.strokeStyle = "#2b2622";
     ctx.strokeRect(5, 5, 502, 118);
     ctx.fillStyle = color;
-    ctx.font = "700 64px Kalam, 'Comic Sans MS', cursive";
+    ctx.font = "800 64px Nunito, system-ui, sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     let size = 64;
-    while (ctx.measureText(text).width > 470 && size > 24) { size -= 4; ctx.font = `700 ${size}px Kalam, 'Comic Sans MS', cursive`; }
+    while (ctx.measureText(text).width > 470 && size > 24) { size -= 4; ctx.font = `800 ${size}px Nunito, system-ui, sans-serif`; }
     ctx.fillText(text, 256, 68);
     texture.needsUpdate = true;
   };
