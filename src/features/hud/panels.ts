@@ -4,9 +4,9 @@ import { say } from "@/features/dialogue";
 import { isDishId } from "@/features/game-data";
 import { CITIES, getCity, marketSize, type CityId } from "@/features/game-data";
 import {
-  ALL_CITIES, GOALS, MAX_SPOONS, MAX_TRAINING, REGION_UNLOCKS, SHOP_TABS, SPOON_GUIDE, branchRoyalty, currentGoal, franchiseCost, franchiseStatus,
-  shopItems, spoonCheck, stageOf, totalRoyalties, trainingCost,
-  type DayResult, type GameState, type Inspection, type ItemKey, type Problem, type ShopItem, type ShopTab,
+  ALL_CITIES, GOALS, MAX_SPOONS, MAX_TRAINING, REGION_UNLOCKS, SPOON_GUIDE, branchRoyalty, currentGoal, franchiseCost, franchiseStatus,
+  franchiseUnlocked, shopItems, spoonCheck, stageOf, totalRoyalties, trainingCost,
+  type Deal, type DayResult, type GameState, type Inspection, type ItemKey, type Problem, type ShopItem, type ShopTab,
 } from "@/features/restaurant";
 import { peso, signedPeso } from "@/lib/format";
 import { esc, icon, meter, stars } from "./components/html";
@@ -40,11 +40,87 @@ function itemCard(s: GameState, item: ShopItem, highlight: boolean): string {
     ${action}</div>`;
 }
 
-export function shopPanel(s: GameState, tab: ShopTab, highlight?: ItemKey): string {
-  const tabs = `<div class="tabs" role="tablist">${SHOP_TABS.map((t) => `<button role="tab" aria-selected="${t === tab}" data-action="shop-tab" data-tab="${t}">${icon(t)}<span>${TAB_LABELS[t]}</span></button>`).join("")}</div>`;
+/** The two hubs on the bottom bar. Kusina holds the food side, Negosyo the business side. */
+export type KusinaTab = "menu" | "gear" | "chefs";
+export type NegosyoTab = "bili" | "goals" | "chika" | "spoons";
+/** The shop tabs that live under Negosyo › Bili, as filter chips. */
+export const BILI_TABS = ["tables", "staff", "decor"] as const satisfies ReadonlyArray<ShopTab>;
+export type BiliTab = (typeof BILI_TABS)[number];
+export const isBiliTab = (t: string): t is BiliTab => (BILI_TABS as ReadonlyArray<string>).includes(t);
+
+/** Which hub a shop tab belongs to, so problem fixes and the coach can open the right place. */
+export const hubOf = (tab: ShopTab): "kusina" | "negosyo" => (tab === "menu" || tab === "kitchen" ? "kusina" : "negosyo");
+
+interface HubTab { readonly id: string; readonly label: string; readonly icon: Parameters<typeof icon>[0]; readonly action?: string }
+
+function hubTabs(hub: "kusina" | "negosyo", tabs: ReadonlyArray<HubTab>, current: string, coach?: string): string {
+  return `<div class="tabs" role="tablist">${tabs.map((t) => `<button role="tab" aria-selected="${t.id === current}" class="${t.id === coach && t.id !== current ? "coach-tab" : ""}"
+    data-action="${t.action ?? "hub-tab"}" data-hub="${hub}" data-tab="${t.id}">${icon(t.icon)}<span>${t.label}</span></button>`).join("")}</div>`;
+}
+
+/** Puts the hub's tab row at the top of a sheet's body. */
+const withTabs = (panel: string, tabs: string): string => panel.replace('<div class="panel-body">', `<div class="panel-body">${tabs}`);
+
+const shopList = (s: GameState, tab: ShopTab, highlight?: ItemKey): string => {
   const items = shopItems(s, tab);
   const ordered = [...items.filter((i) => i.status === "available"), ...items.filter((i) => i.status !== "available")];
-  return sheet("Shop", tabs + `<div class="items">${ordered.map((i) => itemCard(s, i, i.key === highlight)).join("")}</div>`, `${peso(s.cash)} to spend · ${stageOf(s.stage).name}`);
+  return `<div class="items">${ordered.map((i) => itemCard(s, i, i.key === highlight)).join("")}</div>`;
+};
+
+/** Kusina: the menu, kitchen gear, and the chefs once you have them. The menu wears the karton look. */
+export function kusinaPanel(s: GameState, tab: KusinaTab, chefs: string, highlight?: ItemKey, coach?: KusinaTab): string {
+  const tabs = hubTabs("kusina", [
+    { id: "menu", label: "Menu", icon: "menu" },
+    { id: "gear", label: "Gear", icon: "kitchen" },
+    ...(s.chefs.length ? [{ id: "chefs", label: "Chefs", icon: "chef" } as const] : []),
+  ], tab, coach);
+  if (tab === "chefs") return withTabs(chefs, tabs);
+  const shopTab: ShopTab = tab === "menu" ? "menu" : "kitchen";
+  const head = tab === "menu" ? '<div class="karton-head" aria-hidden="true"><b>Ulam ngayon</b><span>Luto na!</span></div>' : "";
+  return withTabs(sheet("Kusina", `<div class="${tab === "menu" ? "karton" : ""}">${head}${shopList(s, shopTab, highlight)}</div>`, `${peso(s.cash)} to spend · ${tab === "menu" ? "New dishes for the menu" : "Stoves and gear"}`), tabs);
+}
+
+/** Negosyo › Bili: tables, staff and decor, with a sari-sari counter on top. */
+function biliBody(s: GameState, bili: BiliTab, highlight?: ItemKey, coach?: BiliTab): string {
+  const chips = `<div class="chips bili-chips">${BILI_TABS.map((t) => `<button class="chip ${t === bili ? "on" : ""} ${t === coach && t !== bili ? "coach-tab" : ""}" data-action="bili-tab" data-tab="${t}" aria-pressed="${t === bili}">${TAB_LABELS[t]}</button>`).join("")}</div>`;
+  return `<div class="sari-sari"><div class="sari-head" aria-hidden="true"><b>Bili na!</b><span>Tindahan ni ${esc(s.brand)}</span></div>${chips}${shopList(s, bili, highlight)}</div>`;
+}
+
+/** Negosyo: buy things, goals, chika, and the trophy tracks once they open. */
+export function negosyoPanel(s: GameState, tab: NegosyoTab, bili: BiliTab, highlight?: ItemKey, coach?: { tab: NegosyoTab; bili?: BiliTab }): string {
+  const tracks = franchiseUnlocked(s);
+  const tabs = hubTabs("negosyo", [
+    { id: "bili", label: "Bili", icon: "shop" },
+    { id: "goals", label: "Goals", icon: "goals" },
+    { id: "chika", label: "Chika", icon: "news" },
+    ...(tracks ? [{ id: "spoons", label: "Spoons", icon: "spoon" } as const, { id: "mapa", label: "Mapa", icon: "map", action: "open-map" } as const] : []),
+  ], tab, coach?.tab);
+  switch (tab) {
+    case "bili": return withTabs(sheet("Shop", biliBody(s, bili, highlight, coach?.bili), `${peso(s.cash)} to spend · ${stageOf(s.stage).name}`), tabs);
+    case "goals": return withTabs(goalsPanel(s), tabs);
+    case "chika": return withTabs(newsPanel(s), tabs);
+    case "spoons": return withTabs(spoonsPanel(s), tabs);
+  }
+}
+
+/**
+ * The pick-1-of-3 at the end of a day, framed in banig. Each affordable deal is itself the button: the n-th one
+ * chooses dialog option n, so the caller lists the affordable deals first, in this order.
+ */
+export function dealsCard(s: GameState, deals: ReadonlyArray<Deal>): string {
+  let option = 0;
+  const cards = deals.map((d) => {
+    const dish = d.item.key.startsWith("dish:") ? d.item.key.slice(5) : undefined;
+    const art = dish && isDishId(dish) ? foodImg(dish, 48) : `<span class="deal-icon">${icon(d.item.tab)}</span>`;
+    const short = d.price > s.cash;
+    const body = `${art}<b>${esc(d.item.name)}</b><small>${esc(d.item.effect)}</small><span class="deal-price"><s>${peso(d.item.price)}</s> ${peso(d.price)}</span>`;
+    return short
+      ? `<button class="deal short" disabled aria-label="${esc(d.item.name)}, ${peso(d.price)}. Not enough money">${body}</button>`
+      : `<button class="deal" data-option="${option++}" aria-label="Take ${esc(d.item.name)} for ${peso(d.price)}">${body}</button>`;
+  }).join("");
+  return `<div class="banig"><p class="deals-kicker">Suki deals</p><h2>Pili ka ng isa</h2>
+    <p>Your suki supplier has three things at a quarter off, tonight only. Take one, or save your money.</p>
+    <div class="deals">${cards}</div></div>`;
 }
 
 export function goalsPanel(s: GameState): string {

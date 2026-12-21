@@ -3,6 +3,9 @@ import "@fontsource/nunito/latin-600.css";
 import "@fontsource/nunito/latin-700.css";
 import "@fontsource/nunito/latin-800.css";
 import "@fontsource/nunito/latin-900.css";
+// Sign-painter display font for motif headers, the wordmark and fiesta banners only.
+import "@fontsource/bungee/latin-400.css";
+import "@fontsource/bungee/latin-ext-400.css";
 import "./styles/hud.css";
 import { GameController } from "./app/game-controller";
 

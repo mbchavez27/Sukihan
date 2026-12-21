@@ -1,10 +1,10 @@
 import { DAY_SECONDS, HUD_REFRESH_MS, MAX_VISIBLE_DINERS, MAX_VISIBLE_WALKOUTS, LEGACY_SAVE_KEY, SAVE_KEY, DAY_KEY, DAY_SAVE_MS } from "@/config/constants";
 import type { CityId } from "@/features/game-data";
-import { Hud, inspectionCard, requestBubble, summaryCard, type View } from "@/features/hud";
+import { Hud, dealsCard, inspectionCard, requestBubble, summaryCard, type View } from "@/features/hud";
 import { MapScene } from "@/features/map-view";
 import {
   ALL_CITIES, REQUEST_INFO, actOneComplete, addNews, autoPrep, claimGoals, claimTrophies, closeDay, createGame, franchiseUnlocked, lossOf, parseSave, planDay,
-  planRequests, rollForecast, settleRequests, topProblem, addHosting, workingStoves, floorHelp, dateOf, rushAt, parseDayInProgress, serializeDay,
+  planRequests, rollForecast, settleRequests, topProblem, addHosting, workingStoves, floorHelp, dateOf, rushAt, parseDayInProgress, serializeDay, dailyDeals, takeDeal,
   type CommandResult, type DayInProgress, type DayResult, type GameState, type Prep, type ServiceRequest, type Speed,
 } from "@/features/restaurant";
 import { RestaurantScene, type CrowdPlan, type DayResume, type HostEvent } from "@/features/restaurant-view";
@@ -114,6 +114,12 @@ export class GameController {
       onContinue: () => {},
       onNewGame: () => this.confirmNewGame(),
       onHowToPlay: () => this.showHowToPlay(),
+      settings: {
+        muted: s.muted,
+        pixelArt: s.pixelArt,
+        onSound: (on) => { s.muted = !on; this.sound.setMuted(!on); this.save(); },
+        onPixelArt: (on) => { s.pixelArt = on; this.scene.setPixelArt(on); this.save(); },
+      },
     });
   }
 
@@ -296,6 +302,7 @@ export class GameController {
       cards.push((next) => { this.hud.celebrate(); this.hud.dialog.card(`<h2>Act 1 complete!</h2><p>${s.brand} went from a street stall to a real restaurant in ${s.day} days. Now chase Golden Spoons and open branches across the country.</p>`, [{ label: "Keep cooking", onChoose: next }]); });
     }
     if (!s.skipSummaries) cards.push((next) => this.showSummary(booked, next));
+    cards.push((next) => this.offerDeals(s, next));
     const run = (i: number) => { const c = cards[i]; if (c) c(() => run(i + 1)); else this.openDay(); };
     run(0);
   }
@@ -325,6 +332,17 @@ export class GameController {
     ]);
     const skip = document.getElementById("skip-summaries");
     skip?.addEventListener("change", () => { if (this.state && skip instanceof HTMLInputElement) this.state.skipSummaries = skip.checked; });
+  }
+
+  /** Pick 1 of 3: tonight's Suki deals, if the player can pay for at least one. A choice, so it shows even with summaries off. */
+  private offerDeals(s: GameState, next: () => void): void {
+    const deals = dailyDeals(s);
+    const affordable = deals.filter((d) => d.price <= s.cash);
+    if (!affordable.length) return next();
+    this.hud.dialog.card(dealsCard(s, deals), [
+      ...affordable.map((d) => ({ label: `${d.item.name} · ₱${d.price.toLocaleString("en-PH")}`, onChoose: () => { this.run((g) => takeDeal(g, d.item.key)); next(); } })),
+      { label: "Not today", onChoose: next },
+    ], affordable.length);
   }
 
   private claimGoals(s: GameState, loud: boolean): void {

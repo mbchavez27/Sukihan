@@ -46,10 +46,14 @@ export class Dialog {
     });
   }
 
-  /** Free-form card with its own body markup. The body must already be escaped. */
-  card(html: string, options: ReadonlyArray<DialogOption>): void {
+  /**
+   * Free-form card with its own body markup. The body must already be escaped.
+   * Options before `footerFrom` are drawn by the body itself as `[data-option="i"]` buttons (e.g. pickable cards).
+   */
+  card(html: string, options: ReadonlyArray<DialogOption>, footerFrom = 0): void {
     this.options = options;
-    this.show(`${html}<div class="dialog-actions">${options.map((o, i) => `<button class="btn ${i ? "" : "primary big"}" data-option="${i}">${esc(o.label)}</button>`).join("")}</div>`);
+    const footer = options.map((o, i) => i < footerFrom ? "" : `<button class="btn ${i ? "" : "primary big"}" data-option="${i}">${esc(o.label)}</button>`).join("");
+    this.show(`${html}<div class="dialog-actions">${footer}</div>`);
   }
 
   close(): void {

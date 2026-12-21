@@ -1,7 +1,7 @@
 import { CHIKA_SHOW_MS } from "@/config/constants";
 import { isCityId, type CityId } from "@/features/game-data";
 import {
-  ALL_CITIES, MAX_SPOONS, bookInspector, daysLeft, buy, currentGoal, franchiseUnlocked, isItemKey, isShopTab, letGo, openFranchise, spoonCheck, stageOf,
+  ALL_CITIES, MAX_SPOONS, bookInspector, daysLeft, buy, currentGoal, franchiseUnlocked, isItemKey, letGo, openFranchise, spoonCheck, stageOf,
   trainFranchisees, callBack, restChef, trainChef, autoPrep, dateOf,
   type CommandResult, type GameState, type ItemKey, type NewsItem, type Prep, type Problem, type ShopTab, type Speed,
 } from "@/features/restaurant";
@@ -12,7 +12,7 @@ import { MainMenu } from "./components/main-menu";
 import { confetti } from "./components/confetti";
 import { esc, icon, stars } from "./components/html";
 import { coachTarget } from "./domain/coach";
-import { cityPanel, franchisePanel, goalsPanel, newsPanel, shopPanel, spoonsPanel } from "./panels";
+import { BILI_TABS, cityPanel, franchisePanel, hubOf, isBiliTab, kusinaPanel, negosyoPanel, type BiliTab, type KusinaTab, type NegosyoTab } from "./panels";
 
 type Command = (s: GameState) => CommandResult | void;
 export type View = "restaurant" | "map";
@@ -37,18 +37,15 @@ export interface HudHost {
 /** Exactly one sheet is open at a time. */
 type Sheet =
   | { readonly kind: "none" }
-  | { readonly kind: "shop"; readonly tab: ShopTab; readonly highlight?: ItemKey }
-  | { readonly kind: "goals" }
-  | { readonly kind: "news" }
-  | { readonly kind: "spoons" }
+  | { readonly kind: "kusina"; readonly tab: KusinaTab; readonly highlight?: ItemKey }
+  | { readonly kind: "negosyo"; readonly tab: NegosyoTab; readonly bili: BiliTab; readonly highlight?: ItemKey }
   | { readonly kind: "franchise" }
-  | { readonly kind: "kitchen" }
   | { readonly kind: "calendar" }
   | { readonly kind: "city"; readonly city: CityId };
 
 const SPEED_BUTTONS: ReadonlyArray<readonly [Speed, "pause" | "play" | "fast", string]> = [[0, "pause", "Pause"], [1, "play", "Play"], [2, "fast", "Fast"]];
 
-/** The simple paper HUD: three numbers, a goal, a Shop button, the day clock, and the two trophy tracks. */
+/** The simple HUD: cash, a goal, two hubs (Kusina and Negosyo), the day clock, and the two trophy tracks. */
 export class Hud {
   readonly dialog: Dialog;
   readonly menu: MainMenu;
@@ -60,13 +57,13 @@ export class Hud {
   private lastNews?: NewsItem;
   private chikaTimer?: ReturnType<typeof setTimeout>;
   private readonly root: HTMLElement;
-  private readonly el: Record<"brand" | "stars" | "place" | "goal" | "fame" | "cash" | "today" | "clock" | "speeds" | "panel" | "toasts" | "chika" | "chikaText" | "actions" | "mute" | "time" | "pixel" | "rush", HTMLElement>;
+  private readonly el: Record<"brand" | "stars" | "place" | "goal" | "fame" | "cash" | "today" | "clock" | "speeds" | "panel" | "toasts" | "chika" | "chikaText" | "actions" | "time" | "rush", HTMLElement>;
 
   constructor(root: HTMLElement, private readonly host: HudHost) {
     this.root = root;
     root.innerHTML = skeleton();
     const q = (sel: string) => { const n = root.querySelector<HTMLElement>(sel); if (!n) throw new Error(`HUD element missing: ${sel}`); return n; };
-    this.el = { brand: q("#hud-brand"), stars: q("#hud-stars"), place: q("#hud-place"), goal: q("#hud-goal"), fame: q("#hud-fame"), cash: q("#hud-cash"), today: q("#hud-today"), clock: q("#hud-clock-arc"), speeds: q("#hud-speeds"), panel: q("#hud-panel"), toasts: q("#hud-toasts"), chika: q("#hud-chika"), chikaText: q("#hud-chika-text"), actions: q("#hud-actions"), mute: q("#hud-mute"), time: q("#hud-time"), pixel: q("#hud-pixel"), rush: q("#hud-rush") };
+    this.el = { brand: q("#hud-brand"), stars: q("#hud-stars"), place: q("#hud-place"), goal: q("#hud-goal"), fame: q("#hud-fame"), cash: q("#hud-cash"), today: q("#hud-today"), clock: q("#hud-clock-arc"), speeds: q("#hud-speeds"), panel: q("#hud-panel"), toasts: q("#hud-toasts"), chika: q("#hud-chika"), chikaText: q("#hud-chika-text"), actions: q("#hud-actions"), time: q("#hud-time"), rush: q("#hud-rush") };
     this.menu = new MainMenu(root, (open) => { root.classList.toggle("menu-open", open); host.onDialogChange(open || this.dialog.isOpen); });
     this.dialog = new Dialog(root, (open) => host.onDialogChange(open || this.menu.isOpen));
     this.bubble = document.createElement("button");
@@ -104,9 +101,10 @@ export class Hud {
     this.root.classList.toggle("serving", on);
   }
 
+  /** Opens wherever a shop tab lives now: menu and kitchen under Kusina, the rest under Negosyo › Bili. */
   openShop(tab: ShopTab, highlight?: ItemKey): void {
     this.showView("restaurant");
-    this.setSheet({ kind: "shop", tab, highlight });
+    this.setSheet(shopSheet(tab, highlight));
     if (highlight) requestAnimationFrame(() => this.el.panel.querySelector(`#item-${highlight.replace(":", "-")}`)?.scrollIntoView({ block: "center", behavior: "smooth" }));
   }
 
@@ -140,9 +138,6 @@ export class Hud {
     this.el.fame.textContent = String(Math.round(s.fame));
     this.updateCash(s.cash, todayEarned);
     this.el.cash.classList.toggle("bad", s.cash < 0);
-    this.el.mute.setAttribute("aria-pressed", String(s.muted));
-    this.el.mute.innerHTML = icon(s.muted ? "muted" : "sound");
-    this.el.pixel.setAttribute("aria-pressed", String(s.pixelArt));
     this.renderGoal(s);
     this.renderChika(s);
     this.renderActions(s);
@@ -207,8 +202,8 @@ export class Hud {
     switch (p.fix.kind) {
       case "shop": return this.openShop(p.fix.tab, p.fix.item);
       case "map": this.showView("map"); return this.setSheet({ kind: "franchise" });
-      case "spoons": return this.setSheet({ kind: "spoons" });
-      case "chefs": return this.setSheet({ kind: "kitchen" });
+      case "spoons": return this.openNegosyo("spoons");
+      case "chefs": return this.setSheet({ kind: "kusina", tab: "chefs" });
     }
   }
 
@@ -250,27 +245,31 @@ export class Hud {
     this.chikaTimer = setTimeout(() => { this.el.chika.hidden = true; }, CHIKA_SHOW_MS);
   }
 
-  /** Bottom buttons. Spoons and Map appear once the tracks open; a hand points at Shop when a goal needs a purchase. */
+  /** The two hubs. A hand points at the one holding what the current goal needs; Kusina shakes when chefs are worn out. */
   private renderActions(s: GameState): void {
-    const tracks = franchiseUnlocked(s);
-    const coach = coachTarget(s) && this.sheet.kind !== "shop" && this.view === "restaurant";
-    const pressed = (k: string) => String(this.sheet.kind === k);
-    this.el.actions.innerHTML = `
-      <button class="small-action" data-action="sheet" data-sheet="goals" aria-pressed="${pressed("goals")}">${icon("goals")}<span>Goals</span></button>
-      ${tracks ? `<button class="small-action" data-action="sheet" data-sheet="spoons" aria-pressed="${pressed("spoons")}">${icon("spoon")}<span>Spoons</span></button>` : ""}
-      <button class="shop-btn ${coach ? "coach" : ""}" data-action="sheet" data-sheet="shop" aria-pressed="${pressed("shop")}">${icon("shop")}<span>Shop</span>${coach ? '<i class="hand" aria-hidden="true">Tap!</i>' : ""}</button>
-      ${tracks ? (this.view === "map"
-        ? `<button class="small-action" data-action="back" aria-label="Back to your restaurant">${icon("home")}<span>Kainan</span></button>`
-        : `<button class="small-action ${s.franchises.length ? "" : "new"}" data-action="open-map">${icon("map")}<span>Map</span></button>`) : ""}
-      ${s.chefs.length
-        ? `<button class="small-action ${s.chefs.some((c) => !c.off && c.energy < 0.3) ? "alert" : ""}" data-action="sheet" data-sheet="kitchen" aria-pressed="${pressed("kitchen")}">${icon("chef")}<span>Kitchen</span></button>`
-        : `<button class="small-action" data-action="sheet" data-sheet="news" aria-pressed="${pressed("news")}">${icon("news")}<span>Chika</span></button>`}`;
+    const target = coachTarget(s);
+    const coachHub = target && this.view === "restaurant" ? hubOf(target.tab) : undefined;
+    const open = this.sheet.kind;
+    const tired = s.chefs.some((c) => !c.off && c.energy < 0.3);
+    const hand = '<i class="hand" aria-hidden="true">Tap!</i>';
+    const hub = (id: "kusina" | "negosyo", label: string, ic: "chef" | "store", extra = "") => {
+      const coach = coachHub === id && open !== id;
+      return `<button class="hub-btn ${coach ? "coach" : ""} ${extra}" data-action="sheet" data-sheet="${id}" aria-pressed="${open === id}">${icon(ic)}<span>${label}</span>${coach ? hand : ""}</button>`;
+    };
+    this.el.actions.innerHTML = hub("kusina", "Kusina", "chef", tired ? "alert" : "") + (this.view === "map"
+      ? `<button class="hub-btn back" data-action="back" aria-label="Back to your restaurant">${icon("home")}<span>Kainan</span></button>`
+      : hub("negosyo", "Negosyo", "store"));
+  }
+
+  private openNegosyo(tab: NegosyoTab): void {
+    this.showView("restaurant");
+    this.setSheet({ kind: "negosyo", tab, bili: this.sheet.kind === "negosyo" ? this.sheet.bili : "tables" });
   }
 
   private setSheet(sheet: Sheet): void {
     this.sheet = sheet;
     this.render(true);
-    if (sheet.kind !== "shop" || !sheet.highlight) this.el.panel.querySelector(".panel-body")?.scrollTo({ top: 0 });
+    if (!("highlight" in sheet) || !sheet.highlight) this.el.panel.querySelector(".panel-body")?.scrollTo({ top: 0 });
   }
 
   private renderSheet(s: GameState): void {
@@ -279,12 +278,17 @@ export class Hud {
     const html = (() => {
       switch (sh.kind) {
         case "none": return "";
-        case "shop": return shopPanel(s, sh.tab, sh.highlight ?? (coach?.tab === sh.tab ? coach.item : undefined));
-        case "goals": return goalsPanel(s);
-        case "news": return newsPanel(s);
-        case "spoons": return spoonsPanel(s);
+        case "kusina": {
+          const want = coach && hubOf(coach.tab) === "kusina" ? (coach.tab === "menu" ? "menu" : "gear") : undefined;
+          const tab = sh.tab === "chefs" && !s.chefs.length ? "menu" : sh.tab;
+          return kusinaPanel(s, tab, kitchenPanel(s, this.host.dayRunning()), sh.highlight ?? (want === tab ? coach?.item : undefined), want);
+        }
+        case "negosyo": {
+          const want = coach && hubOf(coach.tab) === "negosyo" && isBiliTab(coach.tab) ? coach.tab : undefined;
+          const tab = sh.tab === "spoons" && !franchiseUnlocked(s) ? "bili" : sh.tab;
+          return negosyoPanel(s, tab, sh.bili, sh.highlight ?? (want === sh.bili && tab === "bili" ? coach?.item : undefined), want && { tab: "bili", bili: want });
+        }
         case "franchise": return franchisePanel(s);
-        case "kitchen": return kitchenPanel(s, this.host.dayRunning());
         case "calendar": return calendarPanel(s);
         case "city": return cityPanel(s, sh.city);
       }
@@ -294,7 +298,6 @@ export class Hud {
     this.el.panel.hidden = html === "";
     this.el.panel.querySelector(".panel-body")?.scrollTo({ top: scroll });
     this.root.classList.toggle("sheet-open", html !== "");
-    if (sh.kind === "shop" && coach && coach.tab !== sh.tab) this.el.panel.querySelector(`[data-tab="${coach.tab}"]`)?.classList.add("coach-tab");
   }
 
   private handleClick(e: MouseEvent): void {
@@ -305,15 +308,27 @@ export class Hud {
       case "sheet": {
         const want = d.sheet;
         if (this.sheet.kind === want) return this.setSheet({ kind: "none" });
-        if (want === "shop") { const c = this.host.state(); const t = c && coachTarget(c); return this.openShop(this.problem?.fix.kind === "shop" ? this.problem.fix.tab : t?.tab ?? "tables"); }
-        if (want === "goals" || want === "news" || want === "spoons" || want === "kitchen" || want === "calendar") { if (want === "spoons") this.showView("restaurant"); return this.setSheet({ kind: want }); }
+        const c = this.host.state();
+        // A hub opens where it's most useful: the problem's fix, then the coach's target, then its first tab.
+        const fix = this.problem?.fix.kind === "shop" ? this.problem.fix.tab : c && coachTarget(c)?.tab;
+        if (want === "kusina") return this.setSheet(fix && hubOf(fix) === "kusina" ? shopSheet(fix) : { kind: "kusina", tab: "menu" });
+        if (want === "negosyo") return this.setSheet(fix && hubOf(fix) === "negosyo" ? shopSheet(fix) : { kind: "negosyo", tab: "bili", bili: "tables" });
+        if (want === "news") return this.openNegosyo("chika");
+        if (want === "spoons") return this.openNegosyo("spoons");
+        if (want === "calendar") return this.setSheet({ kind: "calendar" });
         return;
       }
       case "open-map": this.showView("map"); return this.setSheet({ kind: "franchise" });
       case "back": this.showView("restaurant"); return this.setSheet({ kind: "none" });
       case "close-panel": return this.setSheet({ kind: "none" });
       case "chika-close": clearTimeout(this.chikaTimer); this.el.chika.hidden = true; return;
-      case "shop-tab": { const t = d.tab; if (t && isShopTab(t)) this.setSheet({ kind: "shop", tab: t }); return; }
+      case "hub-tab": {
+        const t = d.tab;
+        if (d.hub === "kusina" && (t === "menu" || t === "gear" || t === "chefs")) return this.setSheet({ kind: "kusina", tab: t });
+        if (d.hub === "negosyo" && (t === "bili" || t === "goals" || t === "chika" || t === "spoons")) return this.openNegosyo(t);
+        return;
+      }
+      case "bili-tab": { const t = d.tab; if (t && isBiliTab(t)) this.setSheet({ kind: "negosyo", tab: "bili", bili: t }); return; }
       case "buy": { const key = d.item; if (key && isItemKey(key)) this.host.run((s) => buy(s, key)); return; }
       case "let-go": { const role = d.role; if (role === "server" || role === "cleaner") this.host.run((s) => letGo(s, role)); return; }
       case "book-inspector": return this.host.run(bookInspector);
@@ -332,14 +347,22 @@ export class Hud {
   }
 }
 
+/** The sheet that holds a shop tab: Kusina for food and kitchen, Negosyo › Bili for the rest. */
+function shopSheet(tab: ShopTab, highlight?: ItemKey): Sheet {
+  if (tab === "menu" || tab === "kitchen") return { kind: "kusina", tab: tab === "menu" ? "menu" : "gear", highlight };
+  return { kind: "negosyo", tab: "bili", bili: isBiliTab(tab) ? tab : BILI_TABS[0], highlight };
+}
+
 function skeleton(): string {
   const speeds = SPEED_BUTTONS.map(([sp, ic, label]) => `<button data-action="speed" data-speed="${sp}" aria-label="${label}">${icon(ic)}</button>`).join("");
   return `
   <div class="hud-top">
-    <div class="hud-card brand-card"><b id="hud-brand"></b><div id="hud-stars" class="stars-row"></div><button id="hud-place" class="date-btn" data-action="sheet" data-sheet="calendar" aria-label="Open the calendar"></button></div>
+    <div class="hud-card brand-card"><b id="hud-brand"></b>
+      <div class="status-row"><span id="hud-stars" class="stars-row"></span><span class="fame-chip" title="Fame: how many people know you">${icon("fame")}<b id="hud-fame"></b><span class="sr-only">fame</span></span></div>
+      <button id="hud-place" class="date-btn" data-action="sheet" data-sheet="calendar" aria-label="Open the calendar"></button>
+      <i class="banderitas" aria-hidden="true"></i></div>
     <div class="hud-card goal-card" id="hud-goal" aria-live="polite"></div>
-    <div class="hud-side"><div class="hud-card fame-card" title="Fame: how many people know you">${icon("fame")}<b id="hud-fame"></b><small>fame</small></div>
-      <div class="hud-settings"><button id="hud-pixel" data-action="pixel" aria-label="Pixel art look">${icon("pixel")}</button><button id="hud-mute" data-action="mute" aria-label="Sound on or off"></button><button id="hud-menu" data-action="menu" aria-label="Main menu">${icon("burger")}</button></div></div>
+    <div class="hud-settings"><button id="hud-menu" data-action="menu" aria-label="Main menu">${icon("burger")}</button></div>
   </div>
   <div class="chika" id="hud-chika" hidden>
     <button class="chika-text" id="hud-chika-text" data-action="sheet" data-sheet="news" aria-live="polite" aria-label="Latest chika. Tap for all news"></button>
@@ -348,7 +371,7 @@ function skeleton(): string {
   <div class="hud-toasts" id="hud-toasts" aria-live="assertive"></div>
   <div class="hud-panel" id="hud-panel" hidden></div>
   <div class="hud-bottom">
-    <div class="hb-money"><b id="hud-cash"></b><small id="hud-today"></small></div>
+    <div class="hb-money"><span class="coin-bag">${icon("coin")}</span><div><b id="hud-cash"></b><small id="hud-today"></small></div></div>
     <nav class="hb-actions" id="hud-actions" aria-label="Main"></nav>
     <div class="hb-time"><svg class="clock" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="15.9" pathLength="100" class="clock-bg"/><circle id="hud-clock-arc" cx="18" cy="18" r="15.9" pathLength="100" class="clock-arc"/></svg><b class="clock-time" id="hud-time">10:00 AM</b><span class="rush-badge" id="hud-rush" hidden></span>
       <div class="speeds" id="hud-speeds">${speeds}</div></div>

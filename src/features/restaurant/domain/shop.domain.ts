@@ -140,11 +140,24 @@ export function isItemKey(v: string): v is ItemKey {
 
 /** Buys one shop item. Every rule about whether it's allowed lives here, not in the UI. */
 export function buy(s: GameState, key: ItemKey): CommandResult {
+  return purchase(s, key, (item) => item.price);
+}
+
+/** The price of a shop item after a discount, rounded to the nearest ₱10. */
+export const discounted = (price: number, off: number): number => Math.round((price * (1 - off)) / 10) * 10;
+
+/** Buys one item at a discount (a daily Suki deal). Same rules as the full-price shop. */
+export function buyAtDiscount(s: GameState, key: ItemKey, off: number): CommandResult {
+  return purchase(s, key, (item) => discounted(item.price, off));
+}
+
+function purchase(s: GameState, key: ItemKey, priceOf: (item: ShopItem) => number): CommandResult {
   const item = findItem(s, key);
   if (!item) return { ok: false, reason: "That item isn't sold here." };
   if (item.status !== "available") return { ok: false, reason: item.lockedReason ?? "You already have that." };
-  if (s.cash < item.price) return { ok: false, reason: `Not enough money. You need ${peso(item.price - s.cash)} more.` };
-  s.cash -= item.price;
+  const price = priceOf(item);
+  if (s.cash < price) return { ok: false, reason: `Not enough money. You need ${peso(price - s.cash)} more.` };
+  s.cash -= price;
   apply(s, key);
   return { ok: true, message: `${item.name}: done!` };
 }

@@ -12,6 +12,8 @@ export const MAX_VISIBLE_WALKOUTS = 15;
 export const HUD_REFRESH_MS = 400;
 /** How long a fresh chika stays on screen before it fades away by itself. */
 export const CHIKA_SHOW_MS = 8000;
+/** Suki deals: the pick-1-of-3 offer at the end of each day is this much cheaper than the shop. */
+export const DEAL_DISCOUNT = 0.25;
 export const SAVE_KEY = "sukihan-v3";
 /** The business day in progress, so a reload resumes it. Empty (null) between days. */
 export const DAY_KEY = "sukihan-day-v1";

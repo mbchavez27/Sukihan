@@ -14,10 +14,36 @@ test("a new player sees their stall, the first goal and can buy a table", async 
   await expect(page.locator("#hud-brand")).toHaveText("Lutong Bahay");
   await expect(page.locator("#hud-goal")).toContainText("Serve 60 customers");
 
-  await page.getByRole("button", { name: "Shop" }).click();
+  await page.getByRole("button", { name: "Negosyo" }).click();
   await page.locator("#item-table").getByRole("button", { name: "₱2,500" }).click();
   await expect(page.getByText("Add a table: done!")).toBeVisible();
   await expect(page.getByText("3 / 3")).toBeVisible();
+});
+
+test("the bottom bar has two hubs: Kusina for food, Negosyo for the business", async ({ page }) => {
+  await openStall(page, "Hub Test");
+  await page.getByRole("button", { name: "Pause" }).click();
+  await page.getByRole("button", { name: "Kusina" }).click();
+  await expect(page.getByRole("tab", { name: "Menu" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("region", { name: "Kusina" })).toContainText("Lumpiang Shanghai");
+  await page.getByRole("button", { name: "Negosyo" }).click();
+  await page.getByRole("tab", { name: "Goals" }).click();
+  await expect(page.getByRole("region", { name: "Goals" })).toContainText("Hire a server");
+  await page.getByRole("tab", { name: "Bili" }).click();
+  await page.getByRole("button", { name: "Staff", exact: true }).click();
+  await expect(page.locator("#item-server")).toBeVisible();
+});
+
+test("sound and pixel art are switches in the menu, not on the HUD", async ({ page }) => {
+  await openStall(page, "Switch Test");
+  await page.getByRole("button", { name: "Main menu" }).click();
+  const sound = page.getByRole("switch", { name: "Sound" });
+  await expect(sound).toHaveAttribute("aria-checked", "true");
+  await sound.click();
+  await expect(sound).toHaveAttribute("aria-checked", "false");
+  await page.getByRole("button", { name: "Resume" }).click();
+  await page.getByRole("button", { name: "Main menu" }).click();
+  await expect(page.getByRole("switch", { name: "Sound" })).toHaveAttribute("aria-checked", "false");
 });
 
 test("a business day ends with a summary and a tip", async ({ page }) => {
@@ -32,7 +58,17 @@ test("a business day ends with a summary and a tip", async ({ page }) => {
   await expect(done).toBeVisible();
   await expect(page.getByText("Tip:")).toBeVisible();
   await page.getByRole("button", { name: "Open tomorrow" }).click();
-  await expect(page.locator("#hud-brand")).toBeVisible();
+
+  // Pick 1 of 3: the Suki deals, a quarter off.
+  await expect(page.getByRole("heading", { name: "Pili ka ng isa" })).toBeVisible();
+  const cash = async () => Number((await page.locator("#hud-cash").textContent())?.replace(/[^\d-]/g, ""));
+  const before = await cash();
+  const deal = page.locator(".deal:not([disabled])").first();
+  const [full, now] = (await deal.locator(".deal-price").textContent())?.match(/[\d,]+/g)?.map((n) => Number(n.replace(/,/g, ""))) ?? [];
+  expect(now).toBe(Math.round(((full ?? 0) * 0.75) / 10) * 10);
+  await deal.click();
+  await expect(page.getByRole("heading", { name: "Good morning!" })).toBeVisible();
+  expect(await cash()).toBe(before - (now ?? 0));
 });
 
 test("the morning prep lets you pick a special, a market and how much to cook", async ({ page }) => {

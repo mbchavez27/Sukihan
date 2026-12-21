@@ -415,7 +415,7 @@ export class CustomerFlow {
 
   private addTag(p: Party): void {
     const n = p.members.length;
-    const tag = button("party-tag", `<i class="req-ring" aria-hidden="true"></i><b>${n}</b><span>${n === 1 ? "guest" : "guests"}</span>`, `Party of ${n} waiting. Tap, then tap a table`, () => this.tapParty(p));
+    const tag = button("party-tag", `<b>${n}</b><span>${n === 1 ? "guest" : "guests"}</span><i class="hearts" aria-hidden="true">♥♥♥</i>`, `Party of ${n} waiting. Tap, then tap a table`, () => this.tapParty(p));
     tag.obj.position.set(0, 1.95, 0);
     p.members[0]?.add(tag.obj);
     p.tag = tag;
@@ -426,7 +426,7 @@ export class CustomerFlow {
     p.tag = undefined;
   }
 
-  /** The ring drains over the group's whole patience; the tag turns yellow, then red and angry. */
+  /** The three hearts empty over the group's whole patience; the tag turns yellow, then red and angry. */
   private updatePatience(p: Party): void {
     const left = Math.max(0, 1 - p.waited / this.patience());
     const el = p.tag?.el;

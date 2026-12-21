@@ -1,4 +1,4 @@
-import { esc } from "./html";
+import { esc, icon } from "./html";
 
 /** What the menu knows about the restaurant you can go back to. */
 export interface MenuSave { readonly brand: string; /** The day you would open next. */ readonly day: number; readonly spoons: number; readonly branches: number }
@@ -11,6 +11,15 @@ export interface MenuOptions {
   readonly onContinue: () => void;
   readonly onNewGame: () => void;
   readonly onHowToPlay: () => void;
+  /** Sound and pixel-art switches, shown while a game is running. */
+  readonly settings?: MenuSettings;
+}
+
+export interface MenuSettings {
+  readonly muted: boolean;
+  readonly pixelArt: boolean;
+  readonly onSound: (on: boolean) => void;
+  readonly onPixelArt: (on: boolean) => void;
 }
 
 /** The title screen: continue, start a new stall, or read how to play. Sits over the 3D street, under dialogs. */
@@ -31,6 +40,12 @@ export class MainMenu {
         case "continue": this.close(); return o.onContinue();
         case "new": return o.onNewGame();
         case "how": return o.onHowToPlay();
+        case "sound": case "pixel": {
+          const on = btn.getAttribute("aria-checked") !== "true";
+          btn.setAttribute("aria-checked", String(on));
+          if (btn.dataset.menu === "sound") o.settings?.onSound(on); else o.settings?.onPixelArt(on);
+          return;
+        }
       }
     });
   }
@@ -50,7 +65,7 @@ export class MainMenu {
         <div class="dialog-actions">${resume}
           <button class="btn ${s ? "" : "primary big"}" data-menu="new">New game</button>
           <button class="btn" data-menu="how">How to play</button>
-        </div>
+        </div>${options.settings ? settingsRows(options.settings) : ""}
       </div>`;
     this.root.hidden = false;
     this.onOpenChange(true);
@@ -64,3 +79,9 @@ export class MainMenu {
     this.onOpenChange(false);
   }
 }
+
+/** Two switches under the menu buttons. They used to sit on the HUD; the HUD now keeps only what you need while playing. */
+const settingsRows = (o: MenuSettings): string => `<div class="menu-settings">
+  <button class="switch-row" role="switch" data-menu="sound" aria-checked="${!o.muted}">${icon("sound")}<span>Sound</span><i aria-hidden="true"></i></button>
+  <button class="switch-row" role="switch" data-menu="pixel" aria-checked="${o.pixelArt}">${icon("pixel")}<span>Pixel art</span><i aria-hidden="true"></i></button>
+</div>`;

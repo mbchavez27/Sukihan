@@ -26,7 +26,8 @@ test("the kitchen sheet lets you give a chef a day off", async ({ page }) => {
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: "Open at 10 AM" }).click();
   await page.getByRole("button", { name: "Pause" }).click();
-  await page.getByRole("button", { name: "Kitchen", exact: true }).click();
+  await page.getByRole("button", { name: "Kusina" }).click();
+  await page.getByRole("tab", { name: "Chefs" }).click();
   await page.getByRole("region", { name: "Kitchen" }).getByRole("button", { name: "Day off" }).first().click();
   await expect(page.locator(".toast", { hasText: "gets tomorrow off" })).toBeVisible();
 });
