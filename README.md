@@ -59,6 +59,16 @@ npm run geo        # regenerate the Philippines coastline JSON from world-atlas
 
 Controls: drag to turn the camera, pinch or scroll to zoom.
 
+## CI/CD
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every push and pull request:
+
+1. **Check:** typecheck, unit tests and the production build.
+2. **E2E:** the Playwright tests on desktop and phone. If they fail, the report is uploaded as an artifact.
+3. **Deploy:** on `main` only, after both pass, `dist/` goes to GitHub Pages.
+
+The game is fully static: no backend and no network requests. Saves live in the browser's `localStorage`, so any static host works (`npm run build`, then serve `dist/`).
+
 ## Project structure
 
 ```
