@@ -108,3 +108,19 @@ test("reloading mid-day picks the day up where it was", async ({ page }) => {
   await expect(page.getByText("Picked up the day where you left off")).toBeVisible();
   await expect(page.locator("#hud-time")).not.toHaveText("10:00 AM");
 });
+
+test("the chika note can be closed, and fades by itself after a few seconds", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "phone", "Phones already hide the chika while serving.");
+  await page.clock.install();
+  await openStall(page, "Chika Test");
+  const chika = page.locator("#hud-chika");
+  await expect(chika).toContainText("Chika Test opens its first stall");
+  await page.getByRole("button", { name: "Hide this chika" }).click();
+  await expect(chika).toBeHidden();
+
+  await page.reload();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(chika).toBeVisible();
+  await page.clock.runFor(9_000);
+  await expect(chika).toBeHidden();
+});

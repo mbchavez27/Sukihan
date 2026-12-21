@@ -1,3 +1,4 @@
+import { CHIKA_SHOW_MS } from "@/config/constants";
 import { isCityId, type CityId } from "@/features/game-data";
 import {
   ALL_CITIES, MAX_SPOONS, bookInspector, daysLeft, buy, currentGoal, franchiseUnlocked, isItemKey, isShopTab, letGo, openFranchise, spoonCheck, stageOf,
@@ -57,14 +58,15 @@ export class Hud {
   private problem?: Problem;
   private interacting = false;
   private lastNews?: NewsItem;
+  private chikaTimer?: ReturnType<typeof setTimeout>;
   private readonly root: HTMLElement;
-  private readonly el: Record<"brand" | "stars" | "place" | "goal" | "fame" | "cash" | "today" | "clock" | "speeds" | "panel" | "toasts" | "chika" | "actions" | "mute" | "time" | "pixel" | "rush", HTMLElement>;
+  private readonly el: Record<"brand" | "stars" | "place" | "goal" | "fame" | "cash" | "today" | "clock" | "speeds" | "panel" | "toasts" | "chika" | "chikaText" | "actions" | "mute" | "time" | "pixel" | "rush", HTMLElement>;
 
   constructor(root: HTMLElement, private readonly host: HudHost) {
     this.root = root;
     root.innerHTML = skeleton();
     const q = (sel: string) => { const n = root.querySelector<HTMLElement>(sel); if (!n) throw new Error(`HUD element missing: ${sel}`); return n; };
-    this.el = { brand: q("#hud-brand"), stars: q("#hud-stars"), place: q("#hud-place"), goal: q("#hud-goal"), fame: q("#hud-fame"), cash: q("#hud-cash"), today: q("#hud-today"), clock: q("#hud-clock-arc"), speeds: q("#hud-speeds"), panel: q("#hud-panel"), toasts: q("#hud-toasts"), chika: q("#hud-chika"), actions: q("#hud-actions"), mute: q("#hud-mute"), time: q("#hud-time"), pixel: q("#hud-pixel"), rush: q("#hud-rush") };
+    this.el = { brand: q("#hud-brand"), stars: q("#hud-stars"), place: q("#hud-place"), goal: q("#hud-goal"), fame: q("#hud-fame"), cash: q("#hud-cash"), today: q("#hud-today"), clock: q("#hud-clock-arc"), speeds: q("#hud-speeds"), panel: q("#hud-panel"), toasts: q("#hud-toasts"), chika: q("#hud-chika"), chikaText: q("#hud-chika-text"), actions: q("#hud-actions"), mute: q("#hud-mute"), time: q("#hud-time"), pixel: q("#hud-pixel"), rush: q("#hud-rush") };
     this.menu = new MainMenu(root, (open) => { root.classList.toggle("menu-open", open); host.onDialogChange(open || this.dialog.isOpen); });
     this.dialog = new Dialog(root, (open) => host.onDialogChange(open || this.menu.isOpen));
     this.bubble = document.createElement("button");
@@ -237,10 +239,15 @@ export class Hud {
     const latest = s.news[0];
     if (!latest || latest === this.lastNews) return;
     this.lastNews = latest;
-    this.el.chika.innerHTML = `<span class="${latest.tone}">${esc(latest.text)}</span>`;
+    // Fresh chika always shows, even if you closed the last one.
+    this.el.chikaText.innerHTML = `<span class="${latest.tone}">${esc(latest.text)}</span>`;
+    this.el.chika.hidden = false;
     this.el.chika.classList.remove("pop");
     void this.el.chika.offsetWidth;
     this.el.chika.classList.add("pop");
+    // It says its piece and steps aside; the full feed stays one tap away in News.
+    clearTimeout(this.chikaTimer);
+    this.chikaTimer = setTimeout(() => { this.el.chika.hidden = true; }, CHIKA_SHOW_MS);
   }
 
   /** Bottom buttons. Spoons and Map appear once the tracks open; a hand points at Shop when a goal needs a purchase. */
@@ -305,6 +312,7 @@ export class Hud {
       case "open-map": this.showView("map"); return this.setSheet({ kind: "franchise" });
       case "back": this.showView("restaurant"); return this.setSheet({ kind: "none" });
       case "close-panel": return this.setSheet({ kind: "none" });
+      case "chika-close": clearTimeout(this.chikaTimer); this.el.chika.hidden = true; return;
       case "shop-tab": { const t = d.tab; if (t && isShopTab(t)) this.setSheet({ kind: "shop", tab: t }); return; }
       case "buy": { const key = d.item; if (key && isItemKey(key)) this.host.run((s) => buy(s, key)); return; }
       case "let-go": { const role = d.role; if (role === "server" || role === "cleaner") this.host.run((s) => letGo(s, role)); return; }
@@ -333,7 +341,10 @@ function skeleton(): string {
     <div class="hud-side"><div class="hud-card fame-card" title="Fame: how many people know you">${icon("fame")}<b id="hud-fame"></b><small>fame</small></div>
       <div class="hud-settings"><button id="hud-pixel" data-action="pixel" aria-label="Pixel art look">${icon("pixel")}</button><button id="hud-mute" data-action="mute" aria-label="Sound on or off"></button><button id="hud-menu" data-action="menu" aria-label="Main menu">${icon("burger")}</button></div></div>
   </div>
-  <button class="chika" id="hud-chika" data-action="sheet" data-sheet="news" aria-live="polite" aria-label="Latest chika. Tap for all news"></button>
+  <div class="chika" id="hud-chika" hidden>
+    <button class="chika-text" id="hud-chika-text" data-action="sheet" data-sheet="news" aria-live="polite" aria-label="Latest chika. Tap for all news"></button>
+    <button class="chika-close" data-action="chika-close" aria-label="Hide this chika">${icon("close")}</button>
+  </div>
   <div class="hud-toasts" id="hud-toasts" aria-live="assertive"></div>
   <div class="hud-panel" id="hud-panel" hidden></div>
   <div class="hud-bottom">
