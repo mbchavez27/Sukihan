@@ -1,5 +1,6 @@
 /*
- * Sukihan design system: sili red on clean light surfaces, Nunito only, soft elevation, no outlines.
+ * Sukihan design system: a cream-paper game UI in sili red. Chunky ink outlines, sticker shadows, wobbly corners
+ * and bouncy motion make it feel like a game; Filipino street motifs (end of file) make it feel Pinoy.
  * Tokens first; every component below uses them. See docs/design-system.md.
  */
 :root {
@@ -8,16 +9,20 @@
   --sili: #d62f3c;
   --sili-600: #b8222f;
   --sili-50: #fdecee;
-  /* Surfaces and lines */
-  --surface: #ffffff;
-  --surface-2: #f7f4f0;
-  --line: #e8e2da;
-  --line-strong: #d5ccc1;
-  --scrim: rgba(28, 22, 18, 0.45);
+  /* Paper and ink */
+  --page: #e9e2cf;
+  --surface: #fbf7ee;
+  --surface-2: #f3ecdc;
+  --surface-3: #ebe2cc;
+  --paper-dots: radial-gradient(rgba(120, 100, 70, 0.05) 1px, transparent 1.2px);
+  --ink: #2b2622;
+  --line: #ddd2bc;
+  --line-strong: #c9bca2;
+  --scrim: rgba(43, 38, 34, 0.45);
   /* Text */
-  --text: #1f1a17;
-  --text-2: #6e6259;
-  --text-3: #9a8e84;
+  --text: var(--ink);
+  --text-2: #6b6157;
+  --text-3: #93877a;
   /* Carinderia accents, used sparingly */
   --leaf: #3f8f4e;
   --leaf-50: #e9f4eb;
@@ -40,13 +45,20 @@
   /* Stage accents on the morning board */
   --stage-stall: #c9a774; --stage-carinderia: #2f4a3a; --stage-heritage: #8f3b4b;
   --font-sign: Bungee, Nunito, system-ui, sans-serif;
-  --notch: polygon(5px 0, calc(100% - 5px) 0, 100% 5px, 100% calc(100% - 5px), calc(100% - 5px) 100%, 5px 100%, 0 calc(100% - 5px), 0 5px);
   /* Space, radius, elevation, motion */
   --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px; --s-6: 32px;
   --r-sm: 8px; --r-md: 12px; --r-lg: 18px; --r-pill: 999px;
-  --e-1: 0 1px 2px rgba(31, 26, 23, 0.06), 0 2px 6px rgba(31, 26, 23, 0.06);
-  --e-2: 0 6px 20px rgba(31, 26, 23, 0.12);
+  /* Hand-cut corners: never quite square, never quite round. */
+  --r-wobble: 16px 20px 15px 18px / 18px 15px 20px 16px;
+  --r-wobble-sm: 11px 13px 10px 12px / 12px 10px 13px 11px;
+  /* Ink outlines */
+  --bw: 2.5px; --bw-sm: 2px;
+  /* Stickers: hard ink shadows that press in, and a soft lift for sheets over the world */
+  --e-1: 0 3px 0 var(--ink);
+  --e-press: 0 1px 0 var(--ink);
+  --e-2: 3px 5px 0 rgba(43, 38, 34, 0.18), 0 14px 30px rgba(60, 45, 20, 0.18);
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --ease-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
   --bar-h: 92px;
   /* Older names some components still read: they point at the tokens above. */
   --good: var(--leaf); --bad: var(--sili); --warn: var(--turmeric); --sky: var(--text-2);
@@ -55,18 +67,20 @@
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 * { box-sizing: border-box; min-width: 0; -webkit-tap-highlight-color: transparent; }
-html, body { margin: 0; height: 100%; overflow: hidden; background: var(--surface-2); overscroll-behavior: none; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--page); overscroll-behavior: none; }
 button { font: inherit; color: inherit; cursor: pointer; }
-button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--sili); outline-offset: 2px; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--fiesta-blue); outline-offset: 3px; }
 h2, h3 { font-weight: 800; letter-spacing: -0.01em; }
 #hud-cash, .clock-time, .stepper output b, .dish-price, .stats-row b, .big-stat b, .fame-chip b, .track b, .ledger b, .cal-cell b { font-variant-numeric: tabular-nums; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 
-/* Surfaces: one card style for sheets, panels, dialogs and HUD cards. */
+/* Surfaces: a sheet of cream paper with a chunky ink outline and hand-cut corners. */
 .sheet, .panel, .dialog, .hud-card, .view-stack, .legend, .hb-card {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--r-lg);
+  background-color: var(--surface);
+  background-image: var(--paper-dots);
+  background-size: 7px 7px;
+  border: var(--bw) solid var(--ink);
+  border-radius: var(--r-wobble);
   box-shadow: var(--e-2);
 }
 .taped { position: relative; }
@@ -186,14 +200,9 @@ h2, h3 { font-weight: 800; letter-spacing: -0.01em; }
 .btn { border: 1px solid var(--line-strong); background: var(--surface); color: var(--text); border-radius: var(--r-md); padding: 6px 14px; font-weight: 800; font-size: 14px; min-height: 42px; display: inline-flex; align-items: center; justify-content: center; line-height: 1.1; transition: transform .15s var(--ease), background .15s; white-space: nowrap; }
 .btn:hover:not(:disabled) { background: var(--surface-2); }
 .btn:active:not(:disabled) { transform: scale(.98); }
-/* Primary buttons are pixel buttons: notched corners and a hard bottom edge that presses in. The shape sits on
-   ::before so the focus ring and any badges aren't clipped. */
-.btn.primary { position: relative; isolation: isolate; background: none; border-color: transparent; border-radius: 0; color: var(--on-color); }
-.btn.primary::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--sili); clip-path: var(--notch); box-shadow: inset 0 -3px 0 var(--sili-600); transition: box-shadow .15s; }
-.btn.primary:active:not(:disabled) { transform: translateY(2px); }
-.btn.primary:active:not(:disabled)::before { box-shadow: inset 0 -1px 0 var(--sili-600); }
-.btn.primary:hover:not(:disabled) { background: none; }
-.btn.primary:hover:not(:disabled)::before { background: var(--sili-600); box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.25); }
+/* Primary buttons are sili stickers: ink outline, hard shadow, and they press down when tapped. */
+.btn.primary { background: var(--sili); border-color: var(--ink); color: var(--on-color); }
+.btn.primary:hover:not(:disabled) { background: var(--sili-600); }
 .btn.big { min-height: 50px; font-size: 16px; }
 .btn:disabled { opacity: .45; cursor: not-allowed; }
 .hint { margin: 6px 0 0; font-size: 12px; font-weight: 600; color: var(--text-2); }
@@ -582,19 +591,18 @@ i.pay { color: var(--leaf); } i.hol { color: var(--sili); }
 .coin-bag svg { width: 24px; height: 24px; }
 
 /* The two hubs: Kusina and Negosyo, pixel buttons in the thumb zone. */
-.hub-btn { position: relative; isolation: isolate; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
-  width: 92px; height: 76px; padding: 0 0 4px; border: 0; background: none; color: var(--on-color); transition: transform .15s var(--ease); }
-.hub-btn::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--sili); clip-path: var(--notch); box-shadow: inset 0 -5px 0 var(--sili-600); transition: box-shadow .15s, background .15s; }
+.hub-btn { position: relative; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  width: 92px; height: 76px; padding: 0 0 2px; border: var(--bw) solid var(--ink); border-radius: var(--r-wobble); background: var(--sili); color: var(--on-color);
+  box-shadow: 0 4px 0 var(--ink); transform: rotate(-1.5deg); transition: transform .18s var(--ease-bounce), box-shadow .12s, background .15s; }
+.hub-btn + .hub-btn { transform: rotate(1.5deg); }
 .hub-btn svg { width: 28px; height: 28px; }
-.hub-btn span { font-size: 14px; font-weight: 900; line-height: 1; letter-spacing: .01em; }
-.hub-btn:hover::before { background: var(--sili-600); box-shadow: inset 0 -5px 0 rgba(0, 0, 0, 0.25); }
-.hub-btn:active, .hub-btn[aria-pressed="true"] { transform: translateY(3px); }
-.hub-btn:active::before, .hub-btn[aria-pressed="true"]::before { background: var(--sili-600); box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.25); }
-.hub-btn.back { color: var(--text); }
-.hub-btn.back::before { background: var(--surface); box-shadow: inset 0 0 0 1px var(--line-strong), inset 0 -5px 0 var(--line); }
+.hub-btn span { font: 400 13px/1 var(--font-sign); letter-spacing: .02em; }
+.hub-btn:hover { background: var(--sili-600); transform: rotate(0) translateY(-2px); }
+.hub-btn:active, .hub-btn[aria-pressed="true"] { transform: rotate(0) translateY(3px); box-shadow: var(--e-press); background: var(--sili-600); }
+.hub-btn.back { background: var(--surface); color: var(--ink); }
 .hub-btn.alert { animation: shake .5s ease-in-out infinite; }
 .hub-btn.coach { animation: hub-nudge 1.4s ease-in-out infinite; }
-@keyframes hub-nudge { 50% { transform: translateY(-4px); } }
+@keyframes hub-nudge { 50% { transform: translateY(-5px) rotate(-2deg); } }
 @media (max-width: 760px) { .hub-btn { width: 112px; height: 60px; flex-direction: row; gap: 8px; } .hub-btn svg { width: 24px; height: 24px; } .hub-btn span { font-size: 15px; } }
 
 /* Patience: three hearts that empty from the right as the group waits. */
@@ -642,9 +650,8 @@ i.pay { color: var(--leaf); } i.hol { color: var(--sili); }
   font: 400 15px/1 var(--font-sign); letter-spacing: .02em; text-transform: none; color: var(--karton-ink); background: var(--karton);
   background-image: repeating-linear-gradient(100deg, rgba(58, 36, 16, 0.06) 0 1px, transparent 1px 5px); box-shadow: inset 0 -3px 0 rgba(58, 36, 16, 0.15); }
 .karton-head span { font: 800 11px Nunito, sans-serif; text-transform: uppercase; letter-spacing: .08em; }
-.karton .item .btn.primary { color: var(--karton-marker); font-family: var(--font-sign); font-weight: 400; transform: rotate(-2deg); }
-.karton .item .btn.primary::before { background: var(--sari-cream); box-shadow: inset 0 0 0 1.5px var(--karton), inset 0 -3px 0 var(--karton); }
-.karton .item .btn.primary:hover:not(:disabled)::before { background: var(--banig-straw); }
+.karton .item .btn.primary { color: var(--karton-marker); background: var(--sari-cream); border-color: var(--karton-ink); box-shadow: 0 3px 0 var(--karton-ink); font-family: var(--font-sign); font-weight: 400; transform: rotate(-2deg); }
+.karton .item .btn.primary:hover:not(:disabled) { background: var(--banig-straw); }
 .menu-look h3 { display: block; }
 .dish-price { font-family: var(--font-sign); font-weight: 400; color: var(--karton-marker); }
 
@@ -656,9 +663,8 @@ i.pay { color: var(--leaf); } i.hol { color: var(--sili); }
 .sari-head b { font: 400 18px/1 var(--font-sign); letter-spacing: .03em; }
 .sari-head span { font-size: 11px; font-weight: 800; opacity: .85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-left: 8px; }
 .bili-chips { margin-bottom: 10px; }
-.sari-sari .item .btn.primary { color: var(--karton-ink); font-family: var(--font-sign); font-weight: 400; }
-.sari-sari .item .btn.primary::before { background: var(--turmeric); box-shadow: inset 0 -3px 0 var(--banig-weave); }
-.sari-sari .item .btn.primary:hover:not(:disabled)::before { background: var(--coin); }
+.sari-sari .item .btn.primary { color: var(--karton-ink); background: var(--turmeric); font-family: var(--font-sign); font-weight: 400; transform: rotate(1.5deg); }
+.sari-sari .item .btn.primary:hover:not(:disabled) { background: var(--coin); }
 
 /* Suki deals: a banig mat frames the pick-1-of-3. */
 .dialog:has(.banig) { width: min(620px, 100%); border: 12px solid transparent;
@@ -688,3 +694,133 @@ i.pay { color: var(--leaf); } i.hol { color: var(--sili); }
 
 /* The date is a small line of text; on touch screens its tap area reaches 44px without changing how it looks. */
 @media (pointer: coarse) { .date-btn { position: relative; } .date-btn::after { content: ""; position: absolute; inset: -14px -4px; } }
+
+/* ───────────────────────── Game feel ─────────────────────────
+ * Ink outlines, sticker shadows, wobbly corners, small tilts and bouncy pop-ins on every interactive piece.
+ * Same selectors as above; these rules only change how things are drawn.
+ */
+
+/* Titles and big numbers are painted signs. */
+.panel-head h2, .dialog h2, #hud-cash, #hud-brand, .big-stat b, .stepper output b, .goal-label, .closed-sign {
+  font-family: var(--font-sign); font-weight: 400; letter-spacing: .01em; }
+.panel-head h2 { font-size: 21px; }
+.dialog h2 { font-size: 23px; }
+#hud-brand { font-size: 19px; }
+#hud-cash { font-size: 24px; letter-spacing: 0; }
+@media (max-width: 600px) { #hud-brand { font-size: 15px; } #hud-cash { font-size: 17px; } .coin-bag { width: 32px; height: 32px; } .coin-bag svg { width: 20px; height: 20px; } .hb-money { gap: 7px; padding-right: 10px; } }
+.goal-label { font-size: 12px; letter-spacing: .04em; }
+.big-stat b { font-size: 34px; }
+
+/* HUD cards and the bottom cards are paper stickers. */
+.hud-card, .hb-money, .hb-time { box-shadow: var(--e-1); }
+.hb-money, .hb-time { background-color: var(--surface); background-image: var(--paper-dots); background-size: 7px 7px; border: var(--bw) solid var(--ink); border-radius: var(--r-wobble); }
+.brand-card { transform: rotate(-1deg); }
+.hud-settings button { border: var(--bw) solid var(--ink); border-radius: var(--r-wobble-sm); background: var(--surface); box-shadow: var(--e-1); color: var(--ink); transform: rotate(2deg); }
+.hud-settings button:active { transform: translateY(2px); box-shadow: var(--e-press); }
+.coin-bag { border: var(--bw-sm) solid var(--ink); box-shadow: 0 2px 0 var(--ink); }
+
+/* Buttons */
+.btn { border: var(--bw) solid var(--ink); border-radius: var(--r-wobble-sm); background: var(--surface); box-shadow: var(--e-1); transition: transform .15s var(--ease-bounce), box-shadow .1s, background .15s; }
+.btn:hover:not(:disabled) { background: var(--surface-2); transform: translateY(-1px); }
+.btn:active:not(:disabled) { transform: translateY(2px); box-shadow: var(--e-press); }
+.btn.primary:hover:not(:disabled) { background: var(--sili-600); }
+.btn:disabled { box-shadow: none; }
+.btn.small { border-width: var(--bw-sm); box-shadow: 0 2px 0 var(--ink); }
+.icon-btn { border: var(--bw-sm) solid var(--ink); background: var(--surface); color: var(--ink); box-shadow: 0 2px 0 var(--ink); }
+.icon-btn:active { transform: translateY(2px); box-shadow: none; }
+.link-btn, .btn.link, button.link { box-shadow: none; border: 0; }
+
+/* Segmented controls: an ink-outlined track; the picked one is a sili sticker. */
+.tabs, .speeds { background: var(--surface-2); border: var(--bw-sm) solid var(--ink); border-radius: var(--r-wobble-sm); }
+.tabs button[aria-selected="true"], .speeds button[aria-pressed="true"] { background: var(--sili); color: var(--on-color); box-shadow: inset 0 0 0 var(--bw-sm) var(--ink), 0 2px 0 var(--ink); }
+
+/* Inner cards: shop items, markets, prices, dishes, chefs, deals, stats, calendar days. */
+.item, .market, .price, .dish-chip, .chef, .deal, .stats-row > div, .cal-cell, .coming, .todo {
+  border: var(--bw-sm) solid var(--ink); border-radius: var(--r-wobble-sm); background-color: var(--surface); }
+.item, .market, .price, .dish-chip, .deal { box-shadow: 0 2px 0 var(--ink); }
+.item.owned, .item.maxed, .item.locked { border-style: dashed; border-color: rgba(43, 38, 34, 0.45); background: var(--surface-2); box-shadow: none; }
+.chef.off { border-style: dashed; }
+.cal-cell.empty { border: 0; }
+.cal-cell.today { border-color: var(--sili); box-shadow: 0 2px 0 var(--sili-600); }
+.stage-3 .dish-chip { box-shadow: none; }
+.deal:not(:disabled):hover { transform: rotate(-1deg) translateY(-2px); }
+.deal:nth-child(2):not(:disabled):hover { transform: rotate(1deg) translateY(-2px); }
+
+/* Picked: a sili sticker ring. */
+.chip.on, .market.on, .price.on, .dish-chip.on, .stage-3 .dish-chip.on { border-color: var(--sili); box-shadow: inset 0 0 0 0.5px var(--sili), 0 3px 0 var(--sili-600); }
+.chip.on { box-shadow: 0 2px 0 var(--sili-600); }
+.item.highlight { border-color: var(--sili); border-style: solid; box-shadow: 0 0 0 3px var(--sili-50), 0 3px 0 var(--sili-600); }
+
+/* Chips and pills */
+.chip, .chip-btn { border: var(--bw-sm) solid var(--ink); box-shadow: 0 2px 0 var(--ink); transition: transform .15s var(--ease-bounce); }
+.chip:active, .chip-btn:active { transform: translateY(2px); box-shadow: none; }
+.pill { border: 1.5px solid currentColor; }
+
+/* Bars: an outlined track with a chunky fill. */
+.meter, .goal-fill, .bar { height: 9px; background: var(--surface-2); border: 1.5px solid var(--ink); }
+.meter i, .goal-fill i, .bar i { border-radius: inherit; }
+.track .goal-fill { background: var(--surface); }
+.track { border: var(--bw-sm) solid var(--ink); border-radius: var(--r-wobble-sm); box-shadow: 0 2px 0 var(--ink); }
+
+/* Notes over the world: toasts, chika, problem bubble, speech. Paper with ink, a little crooked. */
+.toast, .chika, .problem-bubble, .speech, .money-pop, .cash-pop {
+  background-color: var(--surface); background-image: var(--paper-dots); background-size: 7px 7px; border: var(--bw-sm) solid var(--ink); }
+.toast { box-shadow: var(--e-1); transform: rotate(-1deg); animation: pop2 .3s var(--ease-bounce); }
+.toast:nth-child(2n) { transform: rotate(1deg); }
+.chika { box-shadow: var(--e-1); }
+.problem-bubble { border-width: var(--bw); border-radius: var(--r-wobble); box-shadow: var(--e-1); }
+.problem-bubble::after { background: var(--surface); border-right: var(--bw) solid var(--ink); border-bottom: var(--bw) solid var(--ink); bottom: -8px; }
+.problem-bubble em { border: var(--bw-sm) solid var(--ink); }
+.speech { border-radius: 14px 14px 14px 4px; box-shadow: 0 2px 0 var(--ink); }
+.money-pop { box-shadow: 0 2px 0 var(--ink); }
+.cash-pop { padding: 0 6px; border-radius: var(--r-pill); }
+
+/* Tags in the world: ink-outlined stickers, slightly crooked, that bounce in. */
+@keyframes req-in { from { transform: scale(.3) rotate(-8deg); opacity: 0; } }
+.party-tag, .seat-marker, .clear-tag, .order-tag, .serve-tag, .bill-tag, .req-bubble, .cook-chip {
+  border: var(--bw-sm) solid var(--ink); box-shadow: 0 3px 0 var(--ink); }
+.party-tag, .order-tag, .clear-tag, .bill-tag { animation-timing-function: var(--ease-bounce); }
+.party-tag { animation: req-in .35s var(--ease-bounce); rotate: -2deg; }
+.order-tag, .clear-tag { rotate: 2deg; }
+.bill-tag { rotate: -2deg; }
+.serve-tag { rotate: 1.5deg; }
+.req-bubble { border-radius: var(--r-wobble-sm); rotate: -1.5deg; }
+.seat-marker { border-color: var(--ink); }
+.party-tag.selected { border-color: var(--ink); box-shadow: 0 0 0 4px var(--sili-50), 0 3px 0 var(--ink); }
+.party-tag.restless { border-color: var(--ink); } .party-tag.angry { border-color: var(--ink); }
+.serve-tag, .bill-tag { border-color: var(--ink); }
+.req-bubble.fire { border-color: var(--ink); }
+.stub { border: 1.5px solid var(--ink); box-shadow: none; rotate: 4deg; }
+.hand, .hand::after { border: var(--bw-sm) solid var(--ink); }
+.hand::after { border-top: 0; border-left: 0; bottom: -6px; }
+.rush-badge, .value-meal { border: var(--bw-sm) solid var(--ink); }
+.rush-badge { rotate: -3deg; }
+
+/* Dialog: paper over a warm scrim. The banig deals keep their woven frame. */
+.dialog { border-width: var(--bw); }
+.dialog:has(.banig) { border-width: 12px; box-shadow: 0 0 0 var(--bw) var(--ink), var(--e-2); }
+.form input, .form select { border: var(--bw-sm) solid var(--ink); border-radius: var(--r-wobble-sm); background: var(--surface); }
+.switch-row i { border: var(--bw-sm) solid var(--ink); }
+.switch-row i::after { top: 1px; left: 1px; border: 1.5px solid var(--ink); }
+
+/* Main menu: the paper card tilts a touch; the jeepney board gets an ink edge. */
+.menu-card { transform: rotate(-.6deg); }
+.menu-title { box-shadow: 0 0 0 3px var(--jeep-chrome), 0 0 0 5.5px var(--ink), 0 6px 0 3px var(--ink); }
+.main-menu { background: rgba(233, 226, 207, 0.55); }
+
+/* Motif signs sit in the same inked world. */
+.karton-head, .menu-look h3, .sari-head, .fiesta-banner { border: var(--bw-sm) solid var(--ink); box-shadow: 0 3px 0 var(--ink); }
+.karton-head, .menu-look h3 { transform: rotate(-.6deg); }
+.sari-head { border-top: 0; }
+.sari-head::before { border: var(--bw-sm) solid var(--ink); border-bottom: 0; left: -2px; right: -2px; top: -12px; }
+.fiesta-banner { border-width: var(--bw); }
+.menu-look { border: var(--bw-sm) solid var(--ink); border-top: 6px solid var(--band); border-radius: var(--r-wobble-sm); }
+.map-label { border: var(--bw-sm) solid var(--ink); box-shadow: 0 2px 0 var(--ink); }
+.map-label.open { box-shadow: 0 0 0 2px var(--jeep-chrome) inset, 0 2px 0 var(--ink); }
+.city-label { border: var(--bw-sm) solid var(--ink); }
+
+/* Danger keeps its alarm, now in ink. */
+.hb-money.danger, .brand-card.danger { border-color: var(--sili); box-shadow: 0 3px 0 var(--sili-600); }
+
+/* Very narrow phones: the number matters more than the coin bag. */
+@media (max-width: 400px) { .coin-bag { display: none; } #hud-cash { font-size: 16px; } .hb-money { padding: 6px 10px; } }
