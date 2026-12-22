@@ -32,3 +32,7 @@ export const BACKUP_COOLDOWN_MS = 30_000;
  * each player's restaurant there: browser saves don't follow a game to a new address.
  */
 export const NEW_HOME = z.url().optional().catch(undefined).parse(import.meta.env.VITE_NEW_HOME || undefined);
+/** Where the game is live; visits are counted only there. */
+export const LIVE_HOST = "sukihan.mbchavezz.workers.dev";
+/** Cloudflare Web Analytics site token, public by design. Empty means visits aren't counted. */
+export const ANALYTICS_TOKEN: string = "";
