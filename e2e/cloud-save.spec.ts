@@ -90,6 +90,7 @@ test("two different saves: the player picks, and the other one can be brought ba
   await expect(cloudNote(laptop)).toHaveText("Day 13");
 
   await laptop.getByRole("button", { name: "Cloud save" }).click();
+  await laptop.getByRole("button", { name: "What we save" }).click();
   await laptop.getByRole("button", { name: "Older saves" }).click();
   await laptop.getByRole("button", { name: /^Sa Ulap, day 41/ }).click();
   await expect(laptop.locator(".menu-card .menu-save").first()).toContainText("Sa Ulap · Day 41");

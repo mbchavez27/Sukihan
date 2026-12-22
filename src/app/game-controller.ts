@@ -258,7 +258,6 @@ export class GameController {
     this.hud.dialog.card(`<h2>Cloud save</h2><div class="ledger"><span>Last backup</span><b>${day === undefined ? "None yet" : `Day ${day + 1}`}</b></div>${POLICY_LINK}`, [
       { label: "What we save", onChoose: () => this.showPolicy() },
       { label: "Back up now", onChoose: () => void this.backUpNow() },
-      { label: "Older saves", onChoose: () => void this.showOlderSaves() },
       { label: "Sign out", onChoose: () => this.confirmSignOut() },
       { label: "Close", onChoose: () => {} },
     ], 1);
@@ -267,7 +266,10 @@ export class GameController {
   private showPolicy(): void {
     this.hud.dialog.card(POLICY, [
       { label: "Back", onChoose: () => this.openCloud() },
-      ...(this.cloud.status.kind === "signed-in" ? [{ label: "Delete my cloud data", onChoose: () => this.confirmDeleteAccount() }] : []),
+      ...(this.cloud.status.kind === "signed-in" ? [
+        { label: "Older saves", onChoose: () => void this.showOlderSaves() },
+        { label: "Delete my cloud data", onChoose: () => this.confirmDeleteAccount() },
+      ] : []),
     ]);
   }
 
