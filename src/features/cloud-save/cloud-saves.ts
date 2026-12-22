@@ -1,6 +1,6 @@
 import type { GameState } from "@/features/restaurant";
 import { decideSync, hasFinishedDaySince, isUploadDue, milestoneOf, type SyncDecision } from "./domain/sync.domain";
-import type { CloudSave } from "./schemas/cloud-api.schema";
+import type { CloudSave, Me } from "./schemas/cloud-api.schema";
 import { CloudError, cloudApi, type CloudApi } from "./services/cloud-save.service";
 import { clearSyncRecord, loadSyncRecord, saveSyncRecord, withKnown, type SyncRecord } from "./state/sync-record";
 
@@ -9,6 +9,8 @@ export type CloudStatus =
   | { readonly kind: "off" }
   | { readonly kind: "guest"; readonly googleClientId: string }
   | { readonly kind: "signed-in"; readonly backedUpDay?: number };
+
+const RETRY_MS = 3000;
 
 export type BackupResult = "saved" | "conflict" | "failed" | "busy";
 
@@ -21,7 +23,7 @@ export class CloudSaves {
   private googleClientId = "";
   private sending?: Promise<BackupResult>;
 
-  constructor(private readonly onChange: () => void, private readonly api: CloudApi = cloudApi) {}
+  constructor(private readonly onChange: () => void, private readonly api: CloudApi = cloudApi, private readonly retryMs = RETRY_MS) {}
 
   get status(): CloudStatus {
     const a = this.account;
@@ -32,11 +34,20 @@ export class CloudSaves {
   /** Finds out whether there is a cloud and who is signed in. */
   async connect(): Promise<void> {
     try {
-      const { googleClientId, userId } = await this.api.me();
+      const { googleClientId, userId } = await this.askWho();
       this.googleClientId = googleClientId;
       this.account = userId ? { kind: "signed-in", record: loadSyncRecord(userId) } : { kind: googleClientId ? "guest" : "off" };
     } catch { this.account = { kind: "off" }; }
     this.onChange();
+  }
+
+  /** Tries twice: one hiccup while the game opens shouldn't switch cloud saves off for the whole visit. */
+  private async askWho(): Promise<Me> {
+    try { return await this.api.me(); }
+    catch {
+      await new Promise((resolve) => setTimeout(resolve, this.retryMs));
+      return this.api.me();
+    }
   }
 
   /** Signs in with the credential Google's button gives. */

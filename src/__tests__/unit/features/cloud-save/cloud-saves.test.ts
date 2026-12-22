@@ -31,7 +31,7 @@ beforeEach(() => {
 
 const onDay = (day: number): GameState => ({ ...createGame("Kain Tayo"), day });
 async function openGame(server: CloudApi) {
-  const cloud = new CloudSaves(() => {}, server);
+  const cloud = new CloudSaves(() => {}, server, 0);
   await cloud.connect();
   return cloud;
 }
@@ -43,6 +43,13 @@ describe("CloudSaves", () => {
     const cloud = await openGame(server);
     expect(cloud.status).toEqual({ kind: "off" });
     expect(cloud.isDue(onDay(9))).toBe(false);
+  });
+
+  it("comes on when the server only answers the second time", async () => {
+    const server = new FakeCloud();
+    const real = server.me;
+    server.me = async () => { server.me = real; throw new CloudError(404); };
+    expect((await openGame(server)).status.kind).toBe("signed-in");
   });
 
   it("sends nothing for a guest", async () => {
