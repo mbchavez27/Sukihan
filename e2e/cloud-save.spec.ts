@@ -21,18 +21,18 @@ async function openDevice(browser: Browser, player: string, save?: string): Prom
 }
 
 async function signIn(page: Page) {
-  await page.getByRole("button", { name: "Back up with Google" }).click();
+  await page.getByRole("button", { name: "Cloud save Off" }).click();
   await page.getByRole("button", { name: "Test sign-in" }).click();
 }
 
-const cloudNote = (page: Page) => page.locator("#menu-cloud .menu-save");
+const cloudNote = (page: Page) => page.locator("#menu-cloud small");
 const localSave = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem("sukihan-v3") ?? "null") as { brand: string; day: number } | null);
 
 test("a guest plays from this device only, and nothing is uploaded", async ({ page }) => {
   const changes: string[] = [];
   page.on("request", (r) => { if (r.url().includes("/api/") && r.method() !== "GET") changes.push(r.url()); });
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "Back up with Google" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Cloud save Off" })).toBeVisible();
   await page.getByRole("button", { name: "New game" }).click();
   await page.getByLabel("Name your restaurant").fill("Bisita");
   await page.getByRole("button", { name: "Open the stall" }).click();
@@ -49,14 +49,26 @@ test("without a server the game still plays, with no sign-in button", async ({ p
   await page.goto("/");
   await asked;
   await expect(page.getByRole("button", { name: "New game" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Back up with Google" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Cloud save Off" })).toHaveCount(0);
+});
+
+test("the policy reads the same in the game and on its own page", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Cloud save Off" }).click();
+  await page.getByRole("button", { name: "What we save" }).click();
+  await expect(page.getByRole("dialog").last()).toContainText("your name, email or password");
+  await expect(page.getByRole("button", { name: "Delete my cloud data" })).toHaveCount(0);
+  await page.goto("/privacy");
+  await expect(page.getByRole("heading", { name: "What we save" })).toBeVisible();
+  await page.getByRole("link", { name: "Play Sukihan" }).click();
+  await expect(page.getByRole("button", { name: "New game" })).toBeVisible();
 });
 
 test("signing in backs up this device, and a second device picks it up", async ({ browser }) => {
   const player = randomUUID();
   const phone = await openDevice(browser, player, stall("Lutong Bahay", 40));
   await signIn(phone);
-  await expect(cloudNote(phone)).toHaveText("Backed up · Day 41");
+  await expect(cloudNote(phone)).toHaveText("Day 41");
 
   const laptop = await openDevice(browser, player);
   await signIn(laptop);
@@ -69,13 +81,13 @@ test("two different saves: the player picks, and the other one can be brought ba
   const player = randomUUID();
   const phone = await openDevice(browser, player, stall("Sa Ulap", 40));
   await signIn(phone);
-  await expect(cloudNote(phone)).toHaveText("Backed up · Day 41");
+  await expect(cloudNote(phone)).toHaveText("Day 41");
 
   const laptop = await openDevice(browser, player, stall("Dito Lang", 12));
   await signIn(laptop);
   await expect(laptop.getByRole("heading", { name: "Which restaurant?" })).toBeVisible();
   await laptop.getByRole("button", { name: "This device: Dito Lang, day 13" }).click();
-  await expect(cloudNote(laptop)).toHaveText("Backed up · Day 13");
+  await expect(cloudNote(laptop)).toHaveText("Day 13");
 
   await laptop.getByRole("button", { name: "Cloud save" }).click();
   await laptop.getByRole("button", { name: "Older saves" }).click();
@@ -86,11 +98,11 @@ test("two different saves: the player picks, and the other one can be brought ba
 test("signing out takes the restaurant off a shared computer, and signing in brings it back", async ({ browser }) => {
   const page = await openDevice(browser, randomUUID(), stall("Computer Shop", 20));
   await signIn(page);
-  await expect(cloudNote(page)).toHaveText("Backed up · Day 21");
+  await expect(cloudNote(page)).toHaveText("Day 21");
   await page.getByRole("button", { name: "Cloud save" }).click();
   await page.getByRole("button", { name: "Sign out" }).click();
   await page.getByRole("button", { name: "Sign out" }).click();
-  await expect(page.getByRole("button", { name: "Back up with Google" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Cloud save Off" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Continue" })).toHaveCount(0);
   expect(await localSave(page)).toBeNull();
 
@@ -101,7 +113,7 @@ test("signing out takes the restaurant off a shared computer, and signing in bri
 test("when the cloud is down, signing out is refused and the save stays", async ({ browser }) => {
   const page = await openDevice(browser, randomUUID(), stall("Brownout", 20));
   await signIn(page);
-  await expect(cloudNote(page)).toHaveText("Backed up · Day 21");
+  await expect(cloudNote(page)).toHaveText("Day 21");
   await page.route("**/api/save", (route) => route.fulfill({ status: 503, body: "{}" }));
   await page.getByRole("button", { name: "Cloud save" }).click();
   await page.getByRole("button", { name: "Sign out" }).click();
@@ -114,16 +126,17 @@ test("deleting cloud data signs out and keeps the restaurant here", async ({ bro
   const player = randomUUID();
   const page = await openDevice(browser, player, stall("Paalam", 20));
   await signIn(page);
-  await expect(cloudNote(page)).toHaveText("Backed up · Day 21");
+  await expect(cloudNote(page)).toHaveText("Day 21");
   await page.getByRole("button", { name: "Cloud save" }).click();
+  await page.getByRole("button", { name: "What we save" }).click();
   await page.getByRole("button", { name: "Delete my cloud data" }).click();
   await page.getByRole("button", { name: "Delete for good" }).click();
-  await expect(page.getByRole("button", { name: "Back up with Google" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Cloud save Off" })).toBeVisible();
   expect((await localSave(page))?.brand).toBe("Paalam");
 
   const other = await openDevice(browser, player);
   await signIn(other);
-  await expect(cloudNote(other)).toHaveText("Not backed up yet");
+  await expect(cloudNote(other)).toHaveText("On");
   await expect(other.getByRole("button", { name: "Continue" })).toHaveCount(0);
 });
 
@@ -131,7 +144,7 @@ test("a finished day uploads every other day, not every day", async ({ browser }
   test.slow();
   const page = await openDevice(browser, randomUUID(), stall("Tuwing Ikalawa", 20));
   await signIn(page);
-  await expect(cloudNote(page)).toHaveText("Backed up · Day 21");
+  await expect(cloudNote(page)).toHaveText("Day 21");
   let uploads = 0;
   page.on("request", (r) => { if (r.method() === "PUT") uploads++; });
   await page.clock.install();
