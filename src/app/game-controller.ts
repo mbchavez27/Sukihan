@@ -8,12 +8,13 @@ import {
   anchorAt, floorFor, movePiece, ownedFloorItems, pieceName, positionOf, settleFloor,
   type CommandResult, type Piece, type DayInProgress, type DayResult, type GameState, type Prep, type ServiceRequest, type Speed,
 } from "@/features/restaurant";
-import { RestaurantScene, type ArrangeEvent, type CrowdPlan, type DayResume, type HostEvent } from "@/features/restaurant-view";
+import { AutoQuality, QUALITY, RestaurantScene, startingLevel, type DeviceInfo, type ArrangeEvent, type CrowdPlan, type DayResume, type HostEvent } from "@/features/restaurant-view";
 import { REQUEST_LINES, pick } from "@/features/dialogue";
 import { mathRng, type Rng } from "@/lib/rng";
 import { Sound } from "@/lib/sound";
 import { Ambience } from "@/lib/ambience";
 import { readJson, writeJson } from "@/lib/storage";
+import { loadGraphics, saveGraphics, type GraphicsSettings, type QualityChoice, type QualityLevel } from "@/lib/graphics-settings";
 
 const HOW_TO_PLAY = `<h2>How to play</h2>
   <p><b>Every morning</b>, pick a special and how much food to cook.</p>
@@ -31,6 +32,22 @@ const WALKOUT_LINES = [
   "Too slow at the door. They went next door.",
 ] as const;
 
+/** What the browser tells us about the device, for Auto quality. */
+function thisDevice(): DeviceInfo {
+  const memory = (navigator as Navigator & { readonly deviceMemory?: number }).deviceMemory;
+  return { touch: matchMedia("(pointer: coarse)").matches, cores: navigator.hardwareConcurrency || undefined, memory, gpu: gpuName() };
+}
+
+/** The graphics card's name, read from a throwaway WebGL context. */
+function gpuName(): string | undefined {
+  const gl = document.createElement("canvas").getContext("webgl2");
+  if (!gl) return undefined;
+  const info = gl.getExtension("WEBGL_debug_renderer_info");
+  const name: unknown = gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
+  gl.getExtension("WEBGL_lose_context")?.loseContext();
+  return typeof name === "string" ? name : undefined;
+}
+
 /** Marks that the "two tracks are open" card was shown. */
 const TRACKS_SEEN = "tracks-open-seen";
 
@@ -42,6 +59,10 @@ export class GameController {
   private readonly hud: Hud;
   private readonly sound: Sound;
   private readonly worldRoot: HTMLElement;
+  private graphics: GraphicsSettings = loadGraphics();
+  private quality: QualityLevel;
+  /** Watches the frame rate while the player leaves graphics on Auto. */
+  private auto?: AutoQuality;
   private today?: DayResult;
   private dayClock = 0;
   private paidToday = 0;
@@ -68,8 +89,9 @@ export class GameController {
   constructor(worldRoot: HTMLElement, hudRoot: HTMLElement, private readonly rng: Rng = mathRng) {
     this.worldRoot = worldRoot;
     this.sound = new Sound(false);
+    this.quality = this.startQuality();
     this.ambience = new Ambience(this.sound);
-    this.scene = new RestaurantScene(worldRoot, rng, { onPaid: (amount, inspector) => this.onPaid(amount, inspector), onHost: (e) => this.onHost(e), onArrange: (e) => this.onArrange(e) });
+    this.scene = new RestaurantScene(worldRoot, rng, { onPaid: (amount, inspector) => this.onPaid(amount, inspector), onHost: (e) => this.onHost(e), onArrange: (e) => this.onArrange(e) }, this.quality);
     this.hud = new Hud(hudRoot, {
       state: () => this.state,
       run: (cmd) => this.run(cmd),
@@ -107,7 +129,45 @@ export class GameController {
       onContinue: () => { if (saved) this.load(saved, false); },
       onNewGame: () => (saved ? this.confirmNewGame() : this.hud.dialog.newGame((brand) => this.begin(brand), true)),
       onHowToPlay: () => this.showHowToPlay(),
+      graphics: this.graphicsMenu(),
     });
+  }
+
+  // ---------- graphics ----------
+
+  private graphicsMenu() {
+    return { choice: this.graphics.choice, level: this.quality, onChoose: (c: QualityChoice) => this.chooseGraphics(c) };
+  }
+
+  /** The level to draw at for the saved choice; on Auto it also starts watching the frame rate. */
+  private startQuality(): QualityLevel {
+    const { choice, autoLevel } = this.graphics;
+    if (choice !== "auto") { this.auto = undefined; return choice; }
+    this.auto = new AutoQuality(autoLevel ?? startingLevel(thisDevice()));
+    return this.auto.level;
+  }
+
+  /** Picking Auto again forgets where it ended up last time and starts fresh. */
+  private chooseGraphics(choice: QualityChoice): void {
+    this.graphics = { choice };
+    saveGraphics(this.graphics);
+    this.applyQuality(this.startQuality());
+  }
+
+  private applyQuality(level: QualityLevel): void {
+    this.quality = level;
+    this.scene.setQuality(level);
+    this.map?.setQuality(QUALITY[level]);
+    this.hud.menu.setGraphicsLevel(level);
+  }
+
+  /** On Auto, a game that stays slow steps down a level, and remembers it for next time. */
+  private watchFrameRate(frameMs: number): void {
+    const lower = this.auto?.sample(frameMs);
+    if (!lower) return;
+    this.graphics = { choice: "auto", autoLevel: lower };
+    saveGraphics(this.graphics);
+    this.applyQuality(lower);
   }
 
   /** The menu over a running game: the game pauses until you resume. */
@@ -120,6 +180,7 @@ export class GameController {
       onContinue: () => {},
       onNewGame: () => this.confirmNewGame(),
       onHowToPlay: () => this.showHowToPlay(),
+      graphics: this.graphicsMenu(),
       settings: {
         muted: s.muted,
         onSound: (on) => { s.muted = !on; this.sound.setMuted(!on); this.save(); },
@@ -189,7 +250,7 @@ export class GameController {
   }
 
   private setView(view: View): void {
-    if (view === "map" && !this.map) this.map = new MapScene(this.worldRoot, { onSelectCity: (id) => this.selectCity(id) });
+    if (view === "map" && !this.map) this.map = new MapScene(this.worldRoot, { onSelectCity: (id) => this.selectCity(id) }, QUALITY[this.quality]);
     this.scene.setActive(view === "restaurant");
     this.map?.setActive(view === "map");
     this.syncMap();
@@ -492,6 +553,7 @@ export class GameController {
   }
 
   private frame(now: number): void {
+    this.watchFrameRate(now - this.lastFrame);
     const realDt = Math.min(0.1, (now - this.lastFrame) / 1000);
     this.lastFrame = now;
     const s = this.state;

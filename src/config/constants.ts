@@ -19,3 +19,5 @@ export const DAY_KEY = "sukihan-day-v1";
 export const DAY_SAVE_MS = 3000;
 /** Where saves lived before the game was renamed from Kainan Tycoon to Sukihan; read once so nobody loses progress. */
 export const LEGACY_SAVE_KEY = "kainan-tycoon-v3";
+/** Graphics quality, kept per device and apart from the save. */
+export const GRAPHICS_KEY = "sukihan-graphics-v1";

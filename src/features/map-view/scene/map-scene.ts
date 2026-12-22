@@ -29,9 +29,12 @@ export interface MapHandlers {
   readonly onSelectCity: (id: CityId | undefined) => void;
 }
 
+export interface MapQuality { readonly pixelRatio: number; readonly shadowSize: number }
+
 /** The accurate Philippines: real coastlines, mountains, cities and your franchise branches. */
 export class MapScene {
   private readonly renderer: THREE.WebGLRenderer;
+  private readonly sun = new THREE.DirectionalLight("#fff1d6", 2.4);
   private readonly labels = new CSS2DRenderer();
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(38, 1, 0.5, 600);
@@ -50,9 +53,8 @@ export class MapScene {
   private lastMs = 0;
   private active = false;
 
-  constructor(private readonly container: HTMLElement, private readonly handlers: MapHandlers) {
+  constructor(private readonly container: HTMLElement, private readonly handlers: MapHandlers, quality: MapQuality) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.1;
@@ -63,10 +65,9 @@ export class MapScene {
 
     this.scene.background = new THREE.Color("#e9e2cf");
     this.scene.fog = new THREE.Fog("#e9e2cf", 140, 300);
-    const sun = new THREE.DirectionalLight("#fff1d6", 2.4);
+    const sun = this.sun;
     sun.position.set(40, 90, 50);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
     Object.assign(sun.shadow.camera, { left: -80, right: 80, top: 90, bottom: -90, near: 1, far: 260 });
     this.scene.add(sun, new THREE.HemisphereLight("#fff6e0", "#7a8f5c", 1.3));
 
@@ -110,7 +111,17 @@ export class MapScene {
     el.addEventListener("pointerup", (e) => this.handleTap(e));
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(container);
+    this.setQuality(quality);
     this.setActive(false);
+  }
+
+  /** The map keeps its models; only sharpness and shadow detail change. */
+  setQuality(q: MapQuality): void {
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, q.pixelRatio));
+    this.sun.shadow.mapSize.set(q.shadowSize, q.shadowSize);
+    this.sun.shadow.map?.dispose();
+    this.sun.shadow.map = null;
+    this.resize();
   }
 
   setActive(active: boolean): void {

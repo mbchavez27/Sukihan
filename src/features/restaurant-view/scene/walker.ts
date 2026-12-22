@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { pose, type Pose } from "../models/person-pose";
 
 export interface Stop {
   readonly at: THREE.Vector3;
@@ -19,7 +20,7 @@ export class Walker {
   private dwell = 0;
   private clock = Math.random() * 10;
 
-  constructor(readonly person: THREE.Group, public home: THREE.Vector3, private readonly onCarry: (on: boolean) => void = () => {}) {
+  constructor(readonly person: THREE.Group, public home: THREE.Vector3, private readonly onCarry: (on: boolean) => void = () => {}, private readonly dwellPose: Pose = "idle") {
     person.position.copy(home);
   }
 
@@ -35,9 +36,10 @@ export class Walker {
     this.clock += dt;
     const next = this.stops[0];
     const p = this.person.position;
-    if (!next) { this.onCarry(false); p.y = 0; return; }
+    if (!next) { this.onCarry(false); p.y = 0; pose(this.person, "idle", this.clock); return; }
     this.onCarry(!!next.carry);
     if (this.dwell > 0) {
+      pose(this.person, next.carry ? "carry" : this.dwellPose, next.carry ? 0 : this.clock);
       this.dwell -= dt;
       if (this.dwell <= 0) this.stops.shift();
       return;
@@ -50,7 +52,8 @@ export class Walker {
     }
     p.x += (dx / dist) * step;
     p.z += (dz / dist) * step;
-    p.y = Math.abs(Math.sin(this.clock * 14)) * 0.05;
+    p.y = 0;
+    pose(this.person, next.carry ? "carry" : "walk", this.clock);
     this.person.rotation.y = Math.atan2(dx, dz);
   }
 }

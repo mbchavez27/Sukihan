@@ -953,3 +953,17 @@ button.stars-row:hover { background: var(--surface-2); }
 .brand-card .stars-row b, .brand-card .fame-chip b { display: inline; }
 .brand-card .stars-row .star-word { display: inline; margin-left: 2px; }
 @media (max-width: 600px) { .status-line { max-width: 100%; } }
+
+/* Graphics quality: a segmented control made of radios, in the main menu. */
+.graphics-row { margin: 0; padding: 0 4px 8px; border: 0; min-width: 0; text-align: left; }
+.graphics-row legend { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 36px; padding: 0; color: var(--text); font-weight: 700; }
+.graphics-row legend svg { width: 20px; height: 20px; color: var(--text-2); }
+.graphics-row legend span { flex: 1; }
+.graphics-row legend small { color: var(--text-2); font-size: 13px; font-weight: 700; }
+.graphics-row p { margin: 6px 0 0; color: var(--text-2); font-size: 13px; }
+.graphics-choices { display: grid; grid-template-columns: repeat(4, 1fr); background: var(--surface-2); border: var(--bw-sm) solid var(--ink); border-radius: var(--r-wobble-sm); overflow: hidden; }
+.graphics-choices label { position: relative; display: block; cursor: pointer; }
+.graphics-choices input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.graphics-choices span { display: grid; place-items: center; min-height: 44px; font-size: 14px; font-weight: 800; }
+.graphics-choices input:checked + span { background: var(--sili); color: var(--on-color); box-shadow: inset 0 0 0 var(--bw-sm) var(--ink); }
+.graphics-choices input:focus-visible + span { outline: 3px solid var(--ink); outline-offset: -5px; }

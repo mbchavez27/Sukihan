@@ -9,7 +9,8 @@ import { setPlateFood } from "../models/food";
 import { HostStand, type HostStats, type Who } from "../domain/host-stand";
 import { seatsAtTable } from "@/features/restaurant";
 import type { Layout, Seat, Spot } from "../domain/layout";
-import { createPerson, sit } from "../models/people";
+import { createPerson, refreshPerson } from "../models/people";
+import { pose } from "../models/person-pose";
 
 /** What the day looks like on screen. Counts are already scaled down for very busy days. */
 /** Seconds of meal left (as a share of the day) when unli rice guests ask for a refill. */
@@ -141,6 +142,8 @@ export class CustomerFlow {
   private readonly angryFace = faceTexture("#ff8a7a", false);
   private readonly pool: THREE.Group[] = [];
   private readonly markers = new THREE.Group();
+  /** What was last served at each seat, so plates survive a rebuild of the tables. */
+  private readonly dishAt = new Map<number, DishId>();
   private parties: Party[] = [];
   private arrivals: Array<{ at: number; size: number; lost: boolean; happy: boolean; inspector?: boolean }> = [];
   private seats: ReadonlyArray<Seat> = [];
@@ -244,6 +247,7 @@ export class CustomerFlow {
       for (const p of this.parties) if (p.phase !== "leaving") this.sendHome(p, false);
       this.host = new HostStand(caps);
     } else this.host.resize(caps);
+    plates.forEach((plate, i) => { const dish = this.dishAt.get(i); if (dish) setPlateFood(plate, dish); });
     this.rebuildMarkers();
     this.syncPlates();
   }
@@ -335,7 +339,6 @@ export class CustomerFlow {
           break;
         case "eating":
           p.timer -= dt;
-          p.members.forEach((m, i) => this.bobHead(m, p.timer + i));
           // With unli rice, guests halfway through their plate call for more.
           if (this.plan.help.unli && p.timer <= UNLI_CALL * this.plan.dayLength && p.timer + dt > UNLI_CALL * this.plan.dayLength) this.speak(p, "extraRice", 0.5);
           if (p.timer <= 0) this.askForBill(p);
@@ -348,6 +351,7 @@ export class CustomerFlow {
           else if (p.waited >= this.patience() * 1.3) { if (this.plan.help.guard) { p.happy = false; this.collect(p, "staff"); } else this.stormOff(p); }
           break;
       }
+      this.animate(p);
       this.tickEmote(p, dt);
     }
     const clearAfter = this.staffAfter(STAFF_CLEAR_AFTER, this.plan.help.clear);
@@ -545,7 +549,7 @@ export class CustomerFlow {
       this.seatsAt(p.table).slice(0, p.members.length).forEach((i, k) => {
         const seat = this.seats[i], m = p.members[k];
         if (!seat || !m) return;
-        sit(m).position.set(seat.x, 0, seat.z);
+        m.position.set(seat.x, 0, seat.z);
         m.rotation.y = seat.facing;
       });
       p.phase = "ordering";
@@ -597,7 +601,7 @@ export class CustomerFlow {
     this.host.record("serve", by);
     const pass = this.layout?.pass;
     if (by === "staff" && pass) this.onJob({ kind: "serve", from: v(pass.x, pass.z), at: this.tableCentre(p.table) });
-    for (const i of this.seatsAt(p.table).slice(0, p.members.length)) setPlateFood(this.plates[i], p.dish ?? "adobo");
+    for (const i of this.seatsAt(p.table).slice(0, p.members.length)) this.plateDish(i, p.dish ?? "adobo");
     p.phase = "eating";
     p.timer = this.plan.dayLength * (p.inspector ? 0.2 : between(this.rng, 0.05, 0.08));
     this.syncPlates();
@@ -741,7 +745,6 @@ export class CustomerFlow {
       if (dist <= step) { pos.set(target.x, 0, target.z); path.shift(); return; }
       pos.x += (dx / dist) * step;
       pos.z += (dz / dist) * step;
-      pos.y = Math.abs(Math.sin(this.clock * 12 + i + p.id)) * 0.05;
       m.rotation.y = Math.atan2(dx, dz);
     });
     return p.paths.every((path) => path.length === 0);
@@ -760,9 +763,28 @@ export class CustomerFlow {
 
   private bill(p: Party): number { return p.lost ? 0 : (this.plan?.billEach ?? 0) * p.members.length; }
 
-  private bobHead(person: THREE.Group, t: number): void {
-    const head = person.userData.head as THREE.Object3D | undefined;
-    if (head) head.position.y = 0.92 + Math.max(0, Math.sin(t * 6)) * 0.035;
+  private plateDish(seat: number, dish: DishId): void {
+    this.dishAt.set(seat, dish);
+    setPlateFood(this.plates[seat], dish);
+  }
+
+  /** Walking, waiting in line, sitting or eating, each guest a little out of step with the others. */
+  private animate(p: Party): void {
+    p.members.forEach((m, i) => {
+      const t = this.clock + p.id * 1.7 + i * 0.9;
+      switch (p.phase) {
+        case "arriving": case "to-seat": case "leaving": pose(m, p.paths[i]?.length ? "walk" : "idle", t); return;
+        case "queued": pose(m, "idle", t); return;
+        case "eating": pose(m, "eat", t); return;
+        default: pose(m, "sit", t);
+      }
+    });
+  }
+
+  /** Remodels everyone on screen after a quality change; new arrivals pick it up by themselves. */
+  refreshModels(): void {
+    for (const p of this.parties) for (const m of p.members) refreshPerson(m);
+    for (const m of this.pool) refreshPerson(m);
   }
 
   private showEmote(p: Party, happy: boolean): void {

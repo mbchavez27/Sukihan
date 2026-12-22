@@ -6,6 +6,9 @@ import {
   type Cell, type DecorId, type FloorPlan, type FloorSpots, type GameState, type Piece, type RequestKind, type StageLevel,
 } from "@/features/restaurant";
 import { peso } from "@/lib/format";
+import type { QualityLevel } from "@/lib/graphics-settings";
+import { QUALITY } from "../domain/quality";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import type { Rng } from "@/lib/rng";
 import { ROAD_OFFSET, ROAD_WIDTH, layoutFor, seatsFor, type Layout } from "../domain/layout";
 import { createRoom, createSign, createStall, type RoomStyle } from "../models/building";
@@ -16,8 +19,9 @@ import { Walker } from "./walker";
 import { getDish } from "@/features/game-data";
 import { createTable } from "../models/furniture";
 import { createHood, createKitchenProp, createKitchenWall, createPass, createStation, createTuroTuro } from "../models/kitchen";
-import { bake, box, mat, sphere } from "../models/kit";
-import { createPerson, createTray, type HostRole } from "../models/people";
+import { bake, lathe, mat, setModelQuality, setReflections, slab, sphere } from "../models/kit";
+import { createPerson, createTray, refreshPerson, type HostRole } from "../models/people";
+import { pose, type Pose } from "../models/person-pose";
 import { CustomerFlow, type CrowdPlan, type DayResume, type HostEvent, type KitchenEvent, type Payment, type StaffJob } from "./customers";
 import type { HostStats } from "../domain/host-stand";
 
@@ -27,7 +31,6 @@ const ROOM_STYLES: Readonly<Record<1 | 2 | 3, RoomStyle>> = {
   3: { floorA: "#f4efe6", floorB: "#3b3f46", wall: "#e8f1ee", trim: "#8f3b4b", awning: "#8f3b4b" },
 };
 const DIRT_SPOTS = 14;
-const FLAME = new THREE.ConeGeometry(0.06, 0.14, 6);
 const HOST_ROLE: Readonly<Record<StageLevel, HostRole>> = { 0: "ate", 1: "manang", 2: "receptionist", 3: "maitre" };
 
 /** Where the reception sits: a cash box beside the stall, or a desk just inside the door. */
@@ -40,9 +43,14 @@ function kitchenSide(l: Layout): THREE.Vector3 {
   return l.kitchenWall ? new THREE.Vector3(l.pass.x, 0, l.kitchenWall.z - 0.45) : new THREE.Vector3(l.pass.x, 0, l.pass.z - 0.35);
 }
 
-/** Frees the merged meshes `bake` made, before a group is cleared and rebuilt. */
+/** Frees the merged meshes `bake` made and people's joints, before a group is cleared and rebuilt. */
 function clearGroup(g: THREE.Object3D): void {
-  g.traverse((o) => { if (o instanceof THREE.Mesh && o.userData.baked) o.geometry.dispose(); });
+  g.traverse((o) => {
+    if (o instanceof THREE.SkinnedMesh) o.skeleton.dispose();
+    else if (o instanceof THREE.Mesh && o.userData.baked) o.geometry.dispose();
+    // Painted signs and murals belong to one model; nothing else shares their picture.
+    else if (o instanceof THREE.Mesh && o.material instanceof THREE.MeshBasicMaterial && o.material.map) { o.material.map.dispose(); o.material.dispose(); }
+  });
   g.clear();
 }
 
@@ -97,6 +105,12 @@ export class RestaurantScene {
   private ayosChips: CSS2DObject[] = [];
   private ayosView?: ArrangeView;
   private stage: StageLevel = 0;
+  /** What the room, tables and decor were last built from, so a quality change can build them again. */
+  private rebuildAll?: () => void;
+  private ownedDecor: ReadonlyArray<DecorId> = [];
+  /** A soft studio light for metal to reflect; made once, when first needed. */
+  private studio?: THREE.Texture;
+  private frameCount = 0;
   private pointerDown?: { x: number; y: number };
   private seats: ReturnType<typeof seatsFor> = [];
   private built = { tables: 0, stoves: 0 };
@@ -129,11 +143,11 @@ export class RestaurantScene {
   private clock = 0;
   private active = true;
 
-  constructor(container: HTMLElement, rng: Rng, private readonly handlers: RestaurantSceneHandlers) {
+  constructor(container: HTMLElement, rng: Rng, private readonly handlers: RestaurantSceneHandlers, private quality: QualityLevel) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
-    // Plain PCF at 1024 is plenty here, and much cheaper on phones than soft shadows at 2048.
+    // Shadows are redrawn on a beat set by the quality level; see `frame`.
+    this.renderer.shadowMap.autoUpdate = false;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.12;
@@ -145,13 +159,15 @@ export class RestaurantScene {
     this.scene.background = new THREE.Color("#e9e2cf");
     this.scene.fog = new THREE.Fog("#e9e2cf", 40, 90);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(1024, 1024);
     this.sun.shadow.bias = -0.0005;
-    const ground = new THREE.Mesh(new THREE.CircleGeometry(60, 48), mat("#a9c97f"));
+    // Rounded shapes need a nudge along the normal, or they stripe themselves with shadow.
+    this.sun.shadow.normalBias = 0.025;
+    this.applyQuality();
+    const ground = new THREE.Mesh(new THREE.CircleGeometry(60, 48), new THREE.MeshLambertMaterial({ color: "#a9c97f" }));
     ground.rotation.x = -Math.PI / 2;
     ground.position.y = -0.12;
     ground.receiveShadow = true;
-    const road = new THREE.Mesh(new THREE.PlaneGeometry(120, ROAD_WIDTH), mat("#8e8a84"));
+    const road = new THREE.Mesh(new THREE.PlaneGeometry(120, ROAD_WIDTH), new THREE.MeshLambertMaterial({ color: "#8e8a84" }));
     road.rotation.x = -Math.PI / 2;
     road.position.set(0, -0.1, 0);
     road.receiveShadow = true;
@@ -190,7 +206,7 @@ export class RestaurantScene {
       el.id = "perf";
       el.style.cssText = "position:fixed;left:8px;bottom:8px;z-index:99;background:#000c;color:#9f9;font:12px monospace;padding:3px 6px;border-radius:4px;pointer-events:none";
       document.body.append(el);
-      this.perf = { el, frames: 0, since: performance.now() };
+      this.perf = { el, frames: 0, since: performance.now(), calls: 0, triangles: 0 };
     }
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(container);
@@ -237,6 +253,33 @@ export class RestaurantScene {
     const staffKey = `${s.stage}|${JSON.stringify(plan.stoves)}|${s.servers}|${s.cleaners}|${s.headChef}|${s.upgrades.join(",")}|${this.offToday.join(",")}`;
     if (staffKey !== this.keys.staff) { this.keys.staff = staffKey; this.buildStaff(s); }
     this.cleanliness = s.cleanliness;
+  }
+
+  /** Switches the graphics quality while the game runs: same day, same guests, same camera. */
+  setQuality(quality: QualityLevel): void {
+    if (quality === this.quality) return;
+    this.quality = quality;
+    this.applyQuality();
+    this.resize();
+    this.rebuildAll?.();
+    this.flow.refreshModels();
+    this.staff.children.forEach(refreshPerson);
+  }
+
+  private applyQuality(): void {
+    const q = QUALITY[this.quality];
+    setModelQuality(this.quality);
+    if (q.reflections && !this.studio) {
+      const maker = new THREE.PMREMGenerator(this.renderer), room = new RoomEnvironment();
+      this.studio = maker.fromScene(room, 0.04).texture;
+      room.dispose();
+      maker.dispose();
+    }
+    setReflections(q.reflections ? this.studio ?? null : null);
+    this.sun.shadow.mapSize.set(q.shadowSize, q.shadowSize);
+    this.sun.shadow.map?.dispose();
+    this.sun.shadow.map = null;
+    this.frameCount = 0;
   }
 
   startDay(plan: CrowdPlan, busy: number, rain = false, resume?: DayResume): void {
@@ -305,18 +348,22 @@ export class RestaurantScene {
   setSpeed(speed: number): void { this.flow.setSpeed(speed); }
 
   /** Frame rate and draw calls, shown when the page is opened with ?perf. */
-  private perf?: { el: HTMLElement; frames: number; since: number };
+  private perf?: { el: HTMLElement; frames: number; since: number; calls: number; triangles: number };
 
   private tickPerf(timeMs: number): void {
     const p = this.perf;
     if (!p) return;
-    p.frames++;
-    if (timeMs - p.since < 500) return;
     const info = this.renderer.info.render;
-    p.el.textContent = `${Math.round((p.frames * 1000) / (timeMs - p.since))} fps · ${info.calls} draws · ${(info.triangles / 1000).toFixed(0)}k tris`;
+    p.frames++;
+    // The heaviest frame counts: the ones that also redraw the shadows.
+    p.calls = Math.max(p.calls, info.calls);
+    p.triangles = Math.max(p.triangles, info.triangles);
+    if (timeMs - p.since < 500) return;
+    p.el.textContent = `${Math.round((p.frames * 1000) / (timeMs - p.since))} fps · ${p.calls} draws · ${(p.triangles / 1000).toFixed(0)}k tris · ${this.quality}`;
     p.el.dataset.fps = String(Math.round((p.frames * 1000) / (timeMs - p.since)));
-    p.el.dataset.calls = String(info.calls);
-    p.frames = 0;
+    p.el.dataset.calls = String(p.calls);
+    p.el.dataset.quality = this.quality;
+    p.frames = p.calls = p.triangles = 0;
     p.since = timeMs;
   }
 
@@ -359,6 +406,7 @@ export class RestaurantScene {
     if (!this.active) return;
     this.updateFlight(dt);
     this.controls.update();
+    this.renderer.shadowMap.needsUpdate = this.frameCount++ % QUALITY[this.quality].shadowEvery === 0;
     this.renderer.render(this.scene, this.camera);
     this.labels.render(this.scene, this.camera);
     this.tickPerf(timeMs);
@@ -480,9 +528,14 @@ export class RestaurantScene {
     return ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3()) ?? undefined;
   }
 
-  private buildRoom(stage: StageLevel, brand: string, hasSign: boolean, menu: ReadonlyArray<MenuItem>): void {
-    const layout = layoutFor(stage);
+  private buildRoom(stage: StageLevel, brand: string, hasSign: boolean, menu: ReadonlyArray<MenuItem>, layout: Layout = layoutFor(stage)): void {
     this.layout = layout;
+    // Rebuilding on the same layout keeps guests at their tables.
+    this.rebuildAll = () => {
+      this.buildRoom(stage, brand, hasSign, menu, layout);
+      this.buildFurniture(layout, true);
+      this.buildDecor(layout, this.ownedDecor);
+    };
     clearGroup(this.roomGroup);
     this.road.position.z = layout.depth / 2 + ROAD_OFFSET;
     this.roomGroup.add(stage === 0 ? createStall(layout.width, layout.depth) : createRoom(layout.width, layout.depth, ROOM_STYLES[stage]));
@@ -494,7 +547,7 @@ export class RestaurantScene {
       this.roomGroup.add(wall);
       this.kitchenDoor = wall.userData.door as THREE.Object3D | undefined;
       // Grey kitchen tiles, so back-of-house reads as a different room.
-      const floor = new THREE.Mesh(box(layout.width - 0.2, 0.02, w.z - back - 0.1), mat("#cfd6d6", { rough: 0.6 }));
+      const floor = new THREE.Mesh(slab(layout.width - 0.2, 0.02, w.z - back - 0.1), mat("#cfd6d6", { rough: 0.6 }));
       floor.position.set(0, 0.035, (back + w.z) / 2);
       floor.receiveShadow = true;
       this.roomGroup.add(floor);
@@ -570,7 +623,7 @@ export class RestaurantScene {
       fresh("stoves", i, st);
       this.furniture.add(st);
       for (const dx of [-0.2, 0.2]) {
-        const flame = new THREE.Mesh(FLAME, mat("#ff9a3c", { emissive: "#ff7a1a" }));
+        const flame = new THREE.Mesh(lathe([[0.03, -0.05], [0.055, -0.02], [0.04, 0.03], [0, 0.09]], 7), mat("#ff9a3c", { emissive: "#ff7a1a" }));
         flame.position.set(slot.x + dx, 0.93, slot.z);
         this.furniture.add(flame);
         this.flames.push({ mesh: flame, stove: i });
@@ -581,7 +634,7 @@ export class RestaurantScene {
         this.furniture.add(hood);
       }
       for (let k = 0; k < 3; k++) {
-        const mesh = new THREE.Mesh(sphere(0.07, 6), mat("#ffffff", { opacity: 0.55 }));
+        const mesh = new THREE.Mesh(sphere(0.07, 7), mat("#ffffff", { opacity: 0.4 }));
         this.furniture.add(mesh);
         this.steam.push({ mesh, origin: new THREE.Vector3(slot.x - 0.2, 1.2, slot.z), phase: k / 3 + i * 0.17 });
       }
@@ -593,6 +646,7 @@ export class RestaurantScene {
 
   private buildDecor(layout: Layout, owned: ReadonlyArray<DecorId>): void {
     clearGroup(this.decorGroup);
+    this.ownedDecor = owned;
     this.fish = undefined;
     const rice = this.spots.items.rice;
     if (rice) {
@@ -628,15 +682,17 @@ export class RestaurantScene {
       p.visible = this.cooksIn[i] ?? true;
       return this.walker(p, new THREE.Vector3(slot.x, 0, slot.z + 0.6));
     });
+    this.headChef = undefined;
     if (s.headChef) {
       const chef = this.addStaff(createPerson("chef", 70));
+      this.headChef = chef;
       chef.position.set(layout.pass.x - 1.2, 0, kitchenSide(layout).z);
       chef.rotation.y = 0;
     }
     const home = (k: number, n: number) => new THREE.Vector3(layout.pass.x + (k - (n - 1) / 2) * 0.5, 0, layout.pass.z + 0.55);
-    this.servers = Array.from({ length: Math.min(10, s.servers) }, (_, i) => this.walker(this.addStaff(createPerson("server", 60 + i)), home(i, Math.min(10, s.servers)), true));
+    this.servers = Array.from({ length: Math.min(10, s.servers) }, (_, i) => this.walker(this.addStaff(createPerson("server", 60 + i)), home(i, Math.min(10, s.servers)), { tray: true }));
     this.cleaners = Array.from({ length: Math.min(8, s.cleaners) }, (_, i) =>
-      this.walker(this.addStaff(createPerson("cleaner", 80 + i)), new THREE.Vector3((i % 2 ? 1 : -1) * (layout.width / 2 - 0.6), 0, (layout.kitchenWall?.z ?? 0) + 0.8 + i * 0.4)));
+      this.walker(this.addStaff(createPerson("cleaner", 80 + i)), new THREE.Vector3((i % 2 ? 1 : -1) * (layout.width / 2 - 0.6), 0, (layout.kitchenWall?.z ?? 0) + 0.8 + i * 0.4), { dwell: "mop" }));
     this.guard = undefined;
     if (s.upgrades.includes("guard")) {
       const guard = this.addStaff(createPerson("guard", 95));
@@ -652,15 +708,15 @@ export class RestaurantScene {
   }
 
   /** Wraps a person in a walker; servers get a tray that shows while they carry plates. */
-  private walker(person: THREE.Group, home: THREE.Vector3, tray = false): Walker {
+  private walker(person: THREE.Group, home: THREE.Vector3, { tray = false, dwell = "idle" }: { tray?: boolean; dwell?: Pose } = {}): Walker {
     let carry: THREE.Object3D | undefined;
     if (tray) {
       carry = createTray();
-      carry.position.set(0.18, 0.78, 0.2);
+      carry.position.set(0, 0.69, 0.33);
       carry.visible = false;
       person.add(carry);
     }
-    return new Walker(person, home, (on) => { if (carry) carry.visible = on; });
+    return new Walker(person, home, (on) => { if (carry) carry.visible = on; }, dwell);
   }
 
   // ---------- staff at work ----------
@@ -696,6 +752,7 @@ export class RestaurantScene {
 
   /** The guard stands outside by the door, turning to watch whoever walks past. */
   private guard?: THREE.Group;
+  private headChef?: THREE.Group;
 
   private addStaff(p: THREE.Group): THREE.Group {
     this.staff.add(p);
@@ -734,7 +791,7 @@ export class RestaurantScene {
       // At the stove: stir and sway, a bit faster on busy days.
       if (!w.busy) {
         w.person.position.x = w.home.x + Math.sin(t * pace + k) * 0.15;
-        w.person.position.y = Math.abs(Math.sin(t * pace * 3 + k)) * 0.03;
+        pose(w.person, "cook", t * pace * 0.6 + k);
         w.person.rotation.y = Math.PI;
       }
     });
@@ -757,7 +814,8 @@ export class RestaurantScene {
         w.go([{ at: new THREE.Vector3((Math.random() - 0.5) * (l.width - 1.4), 0, (l.kitchenWall?.z ?? -l.depth / 2 + 2) + 0.8 + Math.random() * (l.depth / 2 - 1)), dwell: 1.5 }]);
       }
     });
-    if (this.guard) this.guard.rotation.y = Math.sin(t * 0.4) * 0.8;
+    if (this.guard) { this.guard.rotation.y = Math.sin(t * 0.4) * 0.8; pose(this.guard, "idle", t); }
+    if (this.headChef) pose(this.headChef, "idle", t + 3);
     if (this.host) {
       this.host.update(dt);
       if (!this.host.busy) this.host.person.rotation.y = 0;
@@ -829,7 +887,7 @@ export class RestaurantScene {
     const { clientWidth: w, clientHeight: h } = parent;
     if (!w || !h) return;
     this.flow.setCompact(w < 600);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, QUALITY[this.quality].pixelRatio));
     this.renderer.setSize(w, h, false);
     this.labels.setSize(w, h);
     const wasPortrait = this.camera.aspect < 1;
