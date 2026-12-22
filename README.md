@@ -72,7 +72,30 @@ Controls: drag to turn the camera, pinch or scroll to zoom.
 2. **E2E:** the Playwright tests on desktop and phone. If they fail, the report is uploaded as an artifact.
 3. **Deploy:** on `main` only, after both pass, `dist/` goes to GitHub Pages.
 
-The game is fully static: no backend and no network requests. Saves live in the browser's `localStorage`, so any static host works (`npm run build`, then serve `dist/`).
+Saves live in the browser's `localStorage`, so any static host works (`npm run build`, then serve `dist/`). On a static host there is no sign-in button.
+
+## Cloud saves
+
+Hosted on Cloudflare, players can sign in with Google to back up their restaurant and carry on from another device. Playing as a guest works exactly as before.
+
+- **Local first:** the game always saves to `localStorage`. If the cloud is down or over its free limit, play goes on and the next due upload tries again.
+- **When it uploads:** every other business day, after a new Golden Spoon or branch, when the page closes with a finished day not backed up, and on "Back up now".
+- **What is kept:** the last three saves in one D1 row, so an upload is one write. A long game's save is about 53 KB.
+- **Two devices:** each upload names the version it grew from. If another device saved in between, the server refuses (409) and the player picks.
+- **What we know about players:** Google's account number only, no name or email. See `public/privacy.html`.
+
+The Worker is in `worker/`, the game's side in `src/features/cloud-save/`, and both share the Zod schemas there.
+
+**Run it locally:** `npm run build` once, then `npm run dev:api` in one terminal and `npm run dev` in another. A "Test sign-in" button stands in for Google; it only works on localhost.
+
+**Deploy it (once):**
+
+1. `npx wrangler login`, then `npx wrangler d1 create sukihan` and put the printed `database_id` in `wrangler.jsonc`.
+2. `npm run deploy`, and note the site's address.
+3. In [Google Cloud Console](https://console.cloud.google.com/auth/clients), create a **Web application** client. Add the site's address under **Authorized JavaScript origins**, and publish the app under **Audience**.
+4. Put the client ID in `GOOGLE_CLIENT_ID` in `wrangler.jsonc` and run `npm run deploy` again.
+
+Saves belong to one web address: players of the GitHub Pages copy don't see their restaurant on the Cloudflare one.
 
 ## Project structure
 
@@ -95,11 +118,13 @@ src/
 │   │   └── scene/                   # RestaurantScene + CustomerFlow (walk in, sit, eat, pay, leave)
 │   ├── map-view/                    # three.js Philippines: islands, landmarks, roads, fields, palms, cities, branches
 │   │   └── domain/geo.ts            # projection, point-on-land, road network (testable)
+│   ├── cloud-save/                  # Google sign-in, uploads, which save wins (testable); API schemas
 │   └── hud/                         # paper-notebook overlay: top cards, sheets (Shop, Spoons, Franchise, City),
 │                                    #   summary and reveal cards, guided pointer, confetti
 ├── lib/                             # seedable rng, number formatting, safe storage, synthesized sound
 ├── styles/hud.css
 └── __tests__/unit/                  # Vitest, mirrors src/
+worker/                              # Cloudflare Worker: sign-in, sessions, saves; D1 migrations and API tests
 scripts/build-ph-geo.mjs             # Natural Earth → simplified coastline JSON
 e2e/                                 # Playwright journeys (+ a late-game save fixture)
 ```

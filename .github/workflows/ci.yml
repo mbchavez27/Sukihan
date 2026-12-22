@@ -1,5 +1,5 @@
 # CI on every push and pull request; CD to GitHub Pages when main passes.
-# Sukihan is a static site (no backend, no API calls), so the deploy is just dist/.
+# GitHub Pages gets the static game only (dist/); cloud saves need the Cloudflare deploy (`npm run deploy`).
 name: CI/CD
 
 on:
