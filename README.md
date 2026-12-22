@@ -64,15 +64,16 @@ npm run geo        # regenerate the Philippines coastline JSON from world-atlas
 
 Controls: drag to turn the camera, pinch or scroll to zoom.
 
-## CI/CD
+## CI and deploy
 
-[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every push and pull request:
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on pull requests and `main`:
 
 1. **Check:** typecheck, unit tests and the production build.
 2. **E2E:** the Playwright tests on desktop and phone. If they fail, the report is uploaded as an artifact.
-3. **Deploy:** on `main` only, after both pass, `dist/` goes to GitHub Pages.
 
-Saves live in the browser's `localStorage`, so any static host works (`npm run build`, then serve `dist/`). On a static host there is no sign-in button.
+The game is live at <https://sukihan.mbchavezz.workers.dev>. Deploy it with `npm run deploy`.
+
+Saves live in the browser's `localStorage`, so the game also works from any static host (`npm run build`, then serve `dist/`), just without the sign-in button.
 
 ## Cloud saves
 
@@ -95,11 +96,13 @@ The Worker is in `worker/`, the game's side in `src/features/cloud-save/`, and b
 3. In [Google Cloud Console](https://console.cloud.google.com/auth/clients), create a **Web application** client. Add the site's address under **Authorized JavaScript origins**, and publish the app under **Audience**.
 4. Put the client ID in `GOOGLE_CLIENT_ID` in `wrangler.jsonc` and run `npm run deploy` again.
 
-### Moving players from GitHub Pages
+### Visit counts
 
-Browser saves belong to one web address, so players of the GitHub Pages copy won't see their restaurant on the Cloudflare one until they move it. After the Cloudflare site works, set the repository variable `NEW_HOME` (Settings → Secrets and variables → Actions → Variables) to its address and deploy `main`. The old copy then offers **Move my restaurant**, which opens the new address with the save packed inside the link. The old copy keeps its save.
+Cloudflare Web Analytics counts visits, guests included, without cookies or `localStorage`. It is off until `ANALYTICS_TOKEN` in `src/config/constants.ts` is set to the token from the Cloudflare dashboard (**Web Analytics**). The token is public by design. The "What we save" text changes with it.
 
-Leave the old site up: a player's restaurant can only be moved from there.
+### Moving players to another address
+
+Browser saves belong to one web address. To move the game, build a copy for the old address with `VITE_NEW_HOME` set to the new one. That copy offers **Move my restaurant**, which opens the new address with the save packed inside the link. Keep the old address up: a restaurant can only be moved from there. (The first site, on GitHub Pages, was turned off on 2026-12-23.)
 
 ## Project structure
 

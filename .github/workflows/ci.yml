@@ -1,6 +1,5 @@
-# CI on every push and pull request; CD to GitHub Pages when main passes.
-# GitHub Pages gets the static game only (dist/); cloud saves need the Cloudflare deploy (`npm run deploy`).
-name: CI/CD
+# Checks on pull requests and main. The game is deployed to Cloudflare by hand with `npm run deploy`.
+name: CI
 
 on:
   push:
@@ -30,14 +29,7 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
-      # Once the NEW_HOME repository variable is set, this copy offers to move players to that address.
       - run: npm run build
-        env:
-          VITE_NEW_HOME: ${{ vars.NEW_HOME }}
-      - name: Keep the build for the deploy
-        uses: actions/upload-pages-artifact@v5
-        with:
-          path: dist
 
   e2e:
     name: Browser tests (${{ matrix.project }})
@@ -65,23 +57,3 @@ jobs:
             playwright-report
             test-results
           retention-days: 7
-
-  deploy:
-    name: Deploy to GitHub Pages
-    needs: [check, e2e]
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    # Never cancel a deploy halfway; let the next one queue behind it.
-    concurrency:
-      group: pages
-      cancel-in-progress: false
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@v5
