@@ -171,8 +171,6 @@ export interface GameState {
   chefs: Chef[];
   /** Small upgrades bought from the shop (bench, TV, receptionist, …). */
   upgrades: UpgradeId[];
-  /** Chunky pixel-art rendering (a look setting, saved with the game). */
-  pixelArt: boolean;
   /** Today's prices; remembered for tomorrow's prep card. */
   priceLevel: PriceLevel;
   /** Plates' worth of fresh ingredients the palengke has tomorrow morning. */
@@ -191,7 +189,7 @@ export const MAX_NEWS = 40;
 export const TRACK_DEFAULTS = {
   premiumIngredients: false, sommelier: false, spoons: 0, inspector: { status: "idle" as const, cooldownUntil: 0 },
   franchises: [] as Franchise[], brandHappiness: 3.5, trainingLevel: 0, trophies: [] as string[], muted: false,
-  debtDays: 0, lowStarDays: 0, specialStreak: 0, autoPrep: false, chefs: [], marketStock: 0, priceLevel: "sakto" as PriceLevel, pixelArt: true, upgrades: [] as UpgradeId[],
+  debtDays: 0, lowStarDays: 0, specialStreak: 0, autoPrep: false, chefs: [], marketStock: 0, priceLevel: "sakto" as PriceLevel, upgrades: [] as UpgradeId[],
 };
 
 export function createGame(brand: string): GameState {

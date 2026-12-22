@@ -11,15 +11,13 @@ export interface MenuOptions {
   readonly onContinue: () => void;
   readonly onNewGame: () => void;
   readonly onHowToPlay: () => void;
-  /** Sound and pixel-art switches, shown while a game is running. */
+  /** Sound and tutorial switches, shown while a game is running. */
   readonly settings?: MenuSettings;
 }
 
 export interface MenuSettings {
   readonly muted: boolean;
-  readonly pixelArt: boolean;
   readonly onSound: (on: boolean) => void;
-  readonly onPixelArt: (on: boolean) => void;
   /** Whether the first-day coach is running; turning it on restarts it the next morning. */
   readonly tutorial: boolean;
   readonly onTutorial: (on: boolean) => void;
@@ -43,11 +41,10 @@ export class MainMenu {
         case "continue": this.close(); return o.onContinue();
         case "new": return o.onNewGame();
         case "how": return o.onHowToPlay();
-        case "sound": case "pixel": case "tutorial": {
+        case "sound": case "tutorial": {
           const on = btn.getAttribute("aria-checked") !== "true";
           btn.setAttribute("aria-checked", String(on));
           if (btn.dataset.menu === "sound") o.settings?.onSound(on);
-          else if (btn.dataset.menu === "pixel") o.settings?.onPixelArt(on);
           else o.settings?.onTutorial(on);
           return;
         }
@@ -88,6 +85,5 @@ export class MainMenu {
 /** Switches under the menu buttons. They used to sit on the HUD; the HUD now keeps only what you need while playing. */
 const settingsRows = (o: MenuSettings): string => `<div class="menu-settings">
   <button class="switch-row" role="switch" data-menu="sound" aria-checked="${!o.muted}">${icon("sound")}<span>Sound</span><i aria-hidden="true"></i></button>
-  <button class="switch-row" role="switch" data-menu="pixel" aria-checked="${o.pixelArt}">${icon("pixel")}<span>Pixel art</span><i aria-hidden="true"></i></button>
   <button class="switch-row" role="switch" data-menu="tutorial" aria-checked="${o.tutorial}">${icon("goals")}<span>Tutorial</span><i aria-hidden="true"></i></button>
 </div>`;

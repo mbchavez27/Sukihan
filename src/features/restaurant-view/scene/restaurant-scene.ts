@@ -121,7 +121,6 @@ export class RestaurantScene {
   private offToday: ReadonlyArray<number> = [];
   private lastStaffT = 0;
   private fans: THREE.Group[] = [];
-  private pixelArt = true;
   private fish?: THREE.Object3D;
   private cleanliness = 1;
   private busy = 0.3;
@@ -134,7 +133,7 @@ export class RestaurantScene {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
-    // Plain PCF at 1024 is plenty under the pixel look, and much cheaper on phones than soft shadows at 2048.
+    // Plain PCF at 1024 is plenty here, and much cheaper on phones than soft shadows at 2048.
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.12;
@@ -319,13 +318,6 @@ export class RestaurantScene {
     p.el.dataset.calls = String(info.calls);
     p.frames = 0;
     p.since = timeMs;
-  }
-
-  /** Chunky pixel-art look on or off. */
-  setPixelArt(on: boolean): void {
-    if (on === this.pixelArt) return;
-    this.pixelArt = on;
-    this.resize();
   }
 
   /** Hides the restaurant while the map is shown; customers keep moving but nothing is drawn. */
@@ -837,9 +829,7 @@ export class RestaurantScene {
     const { clientWidth: w, clientHeight: h } = parent;
     if (!w || !h) return;
     this.flow.setCompact(w < 600);
-    // Pixel mode draws the scene at a fraction of the screen and lets the browser scale it up without smoothing.
-    this.renderer.setPixelRatio(this.pixelArt ? 1 / (w < 600 ? 2 : 3) : Math.min(window.devicePixelRatio, 2));
-    this.renderer.domElement.style.imageRendering = this.pixelArt ? "pixelated" : "auto";
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.setSize(w, h, false);
     this.labels.setSize(w, h);
     const wasPortrait = this.camera.aspect < 1;

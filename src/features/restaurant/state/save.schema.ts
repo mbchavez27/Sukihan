@@ -54,7 +54,6 @@ const v4Schema = v3Schema.extend({
   chefs: z.array(z.object({ id: count, name: z.string().max(40), skill: z.number().int().min(1).max(3), energy: unit, off: z.enum(["rest", "train"]).optional() })).default([]),
   marketStock: count.default(0),
   priceLevel: z.enum(["mura", "sakto", "mahal"]).default("sakto"),
-  pixelArt: z.boolean().default(true),
   upgrades: z.array(z.enum(UPGRADES.map((u) => u.id) as [string, ...string[]])).default([]),
   floor: z.object({
     stage: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]),

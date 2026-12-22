@@ -77,7 +77,6 @@ export class GameController {
       setView: (view) => this.setView(view),
       focusCity: (id) => this.map?.focusCity(id),
       setMuted: (muted) => { if (this.state) this.state.muted = muted; this.sound.setMuted(muted); this.hud.render(true, this.paidToday); },
-      setPixelArt: (on) => { if (this.state) this.state.pixelArt = on; this.scene.setPixelArt(on); this.hud.render(true, this.paidToday); this.save(); },
       requestNewGame: () => this.confirmNewGame(),
       openMenu: () => this.openMenu(),
       onDialogChange: (open) => { this.dialogOpen = open; },
@@ -123,9 +122,7 @@ export class GameController {
       onHowToPlay: () => this.showHowToPlay(),
       settings: {
         muted: s.muted,
-        pixelArt: s.pixelArt,
         onSound: (on) => { s.muted = !on; this.sound.setMuted(!on); this.save(); },
-        onPixelArt: (on) => { s.pixelArt = on; this.scene.setPixelArt(on); this.save(); },
         tutorial: s.tutorial !== undefined,
         onTutorial: (on) => {
           if (!on) return this.hud.skipTutorial();
@@ -155,7 +152,6 @@ export class GameController {
     this.state = s;
     if (s.marketStock === 0) rollForecast(s, this.rng);
     this.sound.setMuted(s.muted);
-    this.scene.setPixelArt(s.pixelArt);
     this.scene.setSpeed(s.speed);
     this.claimGoals(s, false);
     this.scene.sync(s);

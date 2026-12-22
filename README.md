@@ -137,7 +137,6 @@ street around you has shophouses, apartments, power lines, traffic and people (`
 - **Design system:** a clean, light base in sili red with a Filipino street layer on top (fiesta, karton, sari-sari, banig, jeepney), one motif per screen. Documented in [`docs/design-system.md`](docs/design-system.md); asset licenses in [`ASSETS_LICENSES.md`](ASSETS_LICENSES.md).
 - **Three hubs:** the bottom bar is just cash, **Kusina** (menu, gear, chefs), **Lista** (chika and goals), **Negosyo** (shop, spoons, map) and the clock. Each evening a **Suki deal** offers three items at a quarter off; pick one or skip.
 - **Pixel food art:** every dish is a 16×16 sprite (`features/food-art/sprites.ts`), shown on plates, in orders, in the Shop menu and in the morning prep card.
-- **Pixel mode:** the 3D scene renders at a third (half on phones) of the screen resolution and scales up without smoothing. Toggle it with the grid button under the fame card.
 - **Carinderia props:** ulam chalkboard (lists your menu), rice kaldero, stand fan, condiment trays (patis, toyo, suka, calamansi), banig placemats, a parked tricycle and the "Bawal ang mangutang" sign. Buyable extras: banderitas, sorbetes cart, capiz lamps.
 - **Dialogue:** guests and chefs talk in Taglish (`features/dialogue/lines.ts`), with several lines per moment and no repeats back to back.
 - **Mobile first:** every tappable thing is at least 44px on touch screens, and e2e tests run on a Pixel 7 profile as well as desktop.

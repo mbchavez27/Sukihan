@@ -94,7 +94,7 @@ Numbers that change (cash, clock, counts, prices) use `font-variant-numeric: tab
 
 ## HUD layout
 
-- **Top:** one status card (name, stars, fame, date), the current goal, and the menu button. Sound and pixel art are switches inside the menu.
+- **Top:** one status card (name, stars, fame, date), the current goal, and the menu button. Sound and the tutorial are switches inside the menu.
 - **Bottom, four things:** cash with a coin bag, **Kusina** (menu, kitchen gear, chefs), **Negosyo** (shop, goals, chika, spoons, map), and the clock with speed. On the map, Negosyo becomes **Kainan** (back).
 - **Patience** is three hearts on a waiting group that empty as they wait (turmeric when restless, red when angry). Timers on orders, food and bills stay small rings.
 

@@ -40,7 +40,7 @@ test("the bottom bar has three hubs: Kusina for food, Lista for goals and chika,
   await expect(page.locator("#item-server")).toBeVisible();
 });
 
-test("sound and pixel art are switches in the menu, not on the HUD", async ({ page }) => {
+test("sound and the tutorial are switches in the menu, not on the HUD", async ({ page }) => {
   await openStall(page, "Switch Test");
   await page.getByRole("button", { name: "Main menu" }).click();
   const sound = page.getByRole("switch", { name: "Sound" });

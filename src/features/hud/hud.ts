@@ -28,7 +28,6 @@ export interface HudHost {
   readonly setView: (view: View) => void;
   readonly focusCity: (id: CityId) => void;
   readonly setMuted: (muted: boolean) => void;
-  readonly setPixelArt: (on: boolean) => void;
   readonly requestNewGame: () => void;
   /** Opens the main menu over the game (and pauses it). */
   readonly openMenu: () => void;
@@ -472,7 +471,6 @@ export class Hud {
       case "city": { const c = d.city; if (c && isCityId(c)) { this.host.focusCity(c); this.setSheet({ kind: "city", city: c }); } return; }
       case "speed": { const sp = Number(d.speed); if (sp === 0 || sp === 1 || sp === 2) this.host.setSpeed(sp); return; }
       case "mute": { const s = this.host.state(); if (s) this.host.setMuted(!s.muted); return; }
-      case "pixel": { const s = this.host.state(); if (s) this.host.setPixelArt(!s.pixelArt); return; }
       case "ayos": return this.host.arrange({ kind: "open" });
       case "open-shop": { const tab = d.tab, item = d.item; if (tab && isShopTab(tab)) this.openShop(tab, item && isItemKey(item) ? item : undefined); return; }
       case "ayos-move": return this.host.arrange({ kind: "nudge", dc: Number(d.dc), dr: Number(d.dr) });
