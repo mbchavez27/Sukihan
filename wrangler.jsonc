@@ -18,5 +18,5 @@
     { "name": "SIGN_INS", "namespace_id": "1002", "simple": { "limit": 60, "period": 60 } }
   ],
   // The OAuth client ID is public by design. Empty hides the sign-in button.
-  "vars": { "GOOGLE_CLIENT_ID": "" }
+  "vars": { "GOOGLE_CLIENT_ID": "326541652492-aoiovjtpju19gnko25gae555ehojke0u.apps.googleusercontent.com" }
 }
