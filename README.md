@@ -96,10 +96,6 @@ The Worker is in `worker/`, the game's side in `src/features/cloud-save/`, and b
 3. In [Google Cloud Console](https://console.cloud.google.com/auth/clients), create a **Web application** client. Add the site's address under **Authorized JavaScript origins**, and publish the app under **Audience**.
 4. Put the client ID in `GOOGLE_CLIENT_ID` in `wrangler.jsonc` and run `npm run deploy` again.
 
-### Visit counts
-
-Cloudflare Web Analytics counts visits, guests included, without cookies or `localStorage`. It is off until `ANALYTICS_TOKEN` in `src/config/constants.ts` is set to the token from the Cloudflare dashboard (**Web Analytics**). The token is public by design. The "What we save" text changes with it.
-
 ### Moving players to another address
 
 Browser saves belong to one web address. To move the game, build a copy for the old address with `VITE_NEW_HOME` set to the new one. That copy offers **Move my restaurant**, which opens the new address with the save packed inside the link. Keep the old address up: a restaurant can only be moved from there. (The first site, on GitHub Pages, was turned off on 2026-12-23.)
