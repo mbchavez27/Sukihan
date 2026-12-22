@@ -1,7 +1,8 @@
-import { DAY_SECONDS, HUD_REFRESH_MS, MAX_VISIBLE_DINERS, MAX_VISIBLE_WALKOUTS, LEGACY_SAVE_KEY, SAVE_KEY, DAY_KEY, DAY_SAVE_MS, BACKUP_COOLDOWN_MS } from "@/config/constants";
-import { CloudSaves, showGoogleButton, type CloudSave } from "@/features/cloud-save";
+import { DAY_SECONDS, HUD_REFRESH_MS, MAX_VISIBLE_DINERS, MAX_VISIBLE_WALKOUTS, LEGACY_SAVE_KEY, SAVE_KEY, DAY_KEY, DAY_SAVE_MS, BACKUP_COOLDOWN_MS, NEW_HOME } from "@/config/constants";
+import { CloudSaves, POLICY, showGoogleButton, type CloudSave } from "@/features/cloud-save";
 import type { CityId } from "@/features/game-data";
-import { Hud, TUTORIAL_STEPS, calmFloor, dealsCard, inspectionCard, requestBubble, summaryCard, type AyosAction, type View } from "@/features/hud";
+import { Hud, TUTORIAL_STEPS, actOneCard, calmFloor, dealsCard, gameOverCard, inspectionCard, requestBubble, summaryCard, trophyCard, type AyosAction, type View } from "@/features/hud";
+import { isMoveLink, moveLink, readMoveLink } from "@/features/move-home";
 import { MapScene } from "@/features/map-view";
 import {
   ALL_CITIES, REQUEST_INFO, actOneComplete, addNews, autoPrep, claimGoals, claimTrophies, closeDay, createGame, franchiseUnlocked, lossOf, parseSave, planDay,
@@ -48,6 +49,12 @@ function gpuName(): string | undefined {
   gl.getExtension("WEBGL_lose_context")?.loseContext();
   return typeof name === "string" ? name : undefined;
 }
+
+/** Drawn inside the card, so it stays a quiet link above the buttons. */
+const POLICY_LINK = '<button class="link-btn" data-option="0">What we save</button>';
+
+/** The new address, when this is the copy at the old one. */
+const newHome = NEW_HOME && new URL(NEW_HOME).origin !== location.origin ? NEW_HOME : undefined;
 
 /** The restaurant kept on this device, if any. */
 const localSave = (): GameState | undefined => parseSave(readJson(SAVE_KEY)) ?? parseSave(readJson(LEGACY_SAVE_KEY));
@@ -97,6 +104,8 @@ export class GameController {
   /** The cloud's answer, waiting for a moment with no dialog open. */
   private cloudReply?: { readonly save: CloudSave | undefined };
   private lastBackup = -Infinity;
+  /** A restaurant that just arrived from the old address, waiting for a moment with no dialog open. */
+  private movedIn?: GameState;
 
   constructor(worldRoot: HTMLElement, hudRoot: HTMLElement, private readonly rng: Rng = mathRng) {
     this.worldRoot = worldRoot;
@@ -130,7 +139,8 @@ export class GameController {
     if (hot) this.load(hot, false);
     else this.showTitle();
     requestAnimationFrame((t) => this.frame(t));
-    void this.cloud.connect().then(() => this.checkCloud());
+    if (newHome) return this.offerMove(newHome);
+    void this.receiveMove().then(() => this.cloud.connect()).then(() => this.checkCloud());
   }
 
   /** The title screen before any game is loaded. */
@@ -147,15 +157,51 @@ export class GameController {
     });
   }
 
+  // ---------- moving from the old address ----------
+
+  private offerMove(home: string): void {
+    this.hud.dialog.choose("Sukihan has a new home!", "Bring your restaurant along in one tap. A copy stays here too, just in case.", [
+      { label: localSave() ? "Move my restaurant" : "Go to the new Sukihan", onChoose: () => void this.moveTo(home) },
+      { label: "Not now", onChoose: () => {} },
+    ]);
+  }
+
+  private async moveTo(home: string): Promise<void> {
+    this.save();
+    const s = this.state ?? localSave();
+    try { location.assign(s ? await moveLink(home, s) : home); }
+    catch { this.hud.toast("Couldn't pack up your restaurant. It's still safe here. Try updating your browser."); }
+  }
+
+  private async receiveMove(): Promise<void> {
+    if (!isMoveLink(location.hash)) return;
+    const arrived = await readMoveLink(location.hash);
+    // Out of the address bar, so a reload or a shared link doesn't bring it in again.
+    history.replaceState(null, "", location.pathname + location.search);
+    if (arrived) this.movedIn = arrived;
+    else this.hud.toast("That link didn't work. Your restaurant is still at the old address.");
+  }
+
+  private settleMove(arrived: GameState): void {
+    const local = this.state ?? localSave();
+    const moveIn = () => { this.switchTo(arrived); this.hud.toast(`${arrived.brand} has moved in!`, "good"); };
+    if (!local) return moveIn();
+    if (JSON.stringify(local) === JSON.stringify(arrived)) return;
+    this.hud.dialog.choose("Which restaurant?", "Pick one to keep playing. It replaces the other here.", [
+      { label: `Keep: ${local.brand}, day ${local.day + 1}`, onChoose: () => {} },
+      { label: `Move in: ${arrived.brand}, day ${arrived.day + 1}`, onChoose: moveIn },
+    ]);
+  }
+
   // ---------- cloud saves ----------
 
   private cloudMenu() {
+    if (newHome) return { label: "Move to the new Sukihan", value: "Go", onOpen: () => void this.moveTo(newHome) };
     const status = this.cloud.status;
     if (status.kind === "off") return undefined;
     const onOpen = () => this.openCloud();
-    if (status.kind === "guest") return { label: "Back up with Google", onOpen };
-    const day = status.backedUpDay;
-    return { label: "Cloud save", note: day === undefined ? "Not backed up yet" : `Backed up · Day ${day + 1}`, onOpen };
+    const day = status.kind === "signed-in" ? status.backedUpDay : undefined;
+    return { label: "Cloud save", value: status.kind === "guest" ? "Off" : day === undefined ? "On" : `Day ${day + 1}`, onOpen };
   }
 
   /** Asks the cloud what it has. The answer is acted on between dialogs, so it never interrupts a choice. */
@@ -181,7 +227,7 @@ export class GameController {
       { label: `Cloud: ${theirs.brand}, day ${theirs.day + 1}`, onChoose: takeCloud },
       { label: `This device: ${local.brand}, day ${local.day + 1}`, onChoose: keepLocal },
     ];
-    this.hud.dialog.choose("Which restaurant?", "This device and the cloud have different saves. The one you don't pick is replaced.", local.day > theirs.day ? options.toReversed() : options);
+    this.hud.dialog.choose("Which restaurant?", "Pick one to keep playing. It replaces the other.", local.day > theirs.day ? options.toReversed() : options);
   }
 
   /** Puts another save on this device and carries on from it. */
@@ -208,21 +254,29 @@ export class GameController {
     const status = this.cloud.status;
     if (status.kind === "guest") return this.offerSignIn(status.googleClientId, status.devLogin);
     if (status.kind === "off") return;
-    this.hud.dialog.card(`<h2>Cloud save</h2><p>Your restaurant is backed up every other day, and after big moments. Sign in on another device to continue there.</p>`, [
+    const day = status.backedUpDay;
+    this.hud.dialog.card(`<h2>Cloud save</h2><div class="ledger"><span>Last backup</span><b>${day === undefined ? "None yet" : `Day ${day + 1}`}</b></div>${POLICY_LINK}`, [
+      { label: "What we save", onChoose: () => this.showPolicy() },
       { label: "Back up now", onChoose: () => void this.backUpNow() },
       { label: "Older saves", onChoose: () => void this.showOlderSaves() },
       { label: "Sign out", onChoose: () => this.confirmSignOut() },
-      { label: "Delete my cloud data", onChoose: () => this.confirmDeleteAccount() },
       { label: "Close", onChoose: () => {} },
+    ], 1);
+  }
+
+  private showPolicy(): void {
+    this.hud.dialog.card(POLICY, [
+      { label: "Back", onChoose: () => this.openCloud() },
+      ...(this.cloud.status.kind === "signed-in" ? [{ label: "Delete my cloud data", onChoose: () => this.confirmDeleteAccount() }] : []),
     ]);
   }
 
   private offerSignIn(googleClientId: string, devLogin: boolean): void {
-    this.hud.dialog.card(`<h2>Back up your restaurant</h2><p>Sign in to keep your progress safe and play on other devices. We never see your password, and don't keep your name or email.</p>
-      <div class="google-button" id="google-button"></div><p class="hint"><a href="./privacy.html" target="_blank" rel="noopener">What we store</a></p>`, [
-      { label: "Not now", onChoose: () => {} },
+    this.hud.dialog.card(`<h2>Cloud save</h2><p>Keep your restaurant safe and play it on any device.</p><div class="google-button" id="google-button"></div>${POLICY_LINK}`, [
+      { label: "What we save", onChoose: () => this.showPolicy() },
       ...(devLogin ? [{ label: "Test sign-in", onChoose: () => void this.signIn() }] : []),
-    ]);
+      { label: "Not now", onChoose: () => {} },
+    ], 1);
     const el = document.getElementById("google-button");
     if (!el || !googleClientId) return;
     showGoogleButton(el, googleClientId, (credential) => { this.hud.dialog.close(); void this.signIn(credential); })
@@ -259,7 +313,7 @@ export class GameController {
   }
 
   private confirmSignOut(): void {
-    this.hud.dialog.choose("Sign out?", "We'll back up your restaurant first, then remove it from this device. Sign in again to get it back.", [
+    this.hud.dialog.choose("Sign out?", "Your restaurant is backed up, then removed from this device. Sign in to get it back.", [
       { label: "Sign out", onChoose: () => void this.signOut() },
       { label: "Stay signed in", onChoose: () => {} },
     ]);
@@ -278,7 +332,7 @@ export class GameController {
   }
 
   private confirmDeleteAccount(): void {
-    this.hud.dialog.choose("Delete your cloud data?", "This deletes your account and all cloud saves for good. The restaurant on this device stays.", [
+    this.hud.dialog.choose("Delete your cloud data?", "Your cloud saves are gone for good. The restaurant on this device stays.", [
       { label: "Keep it", onChoose: () => {} },
       { label: "Delete for good", onChoose: () => void this.deleteAccount() },
     ]);
@@ -533,7 +587,7 @@ export class GameController {
       cards.push((next) => {
         this.sound.play("fanfare");
         this.hud.celebrate();
-        this.hud.dialog.card(`<div class="reveal"><div class="trophy" aria-hidden="true"></div><h2>${t.title}</h2><p>${t.line}</p><p class="hint">${s.brand}, day ${s.day}.</p></div>`, [{ label: "Kain tayo!", onChoose: next }]);
+        this.hud.dialog.card(trophyCard(t, s.brand, s.day), [{ label: "Kain tayo!", onChoose: next }]);
       });
     }
     if (franchiseUnlocked(s) && !s.trophies.includes(TRACKS_SEEN)) {
@@ -541,7 +595,7 @@ export class GameController {
       cards.push((next) => this.hud.dialog.card(TRACKS_OPEN, [{ label: "Let's go", onChoose: next }]));
     }
     if (!actOneBefore && actOneComplete(s)) {
-      cards.push((next) => { this.hud.celebrate(); this.hud.dialog.card(`<h2>Act 1 complete!</h2><p>${s.brand} went from a street stall to a real restaurant in ${s.day} days. Now chase Golden Spoons and open branches across the country.</p>`, [{ label: "Keep cooking", onChoose: next }]); });
+      cards.push((next) => { this.hud.celebrate(); this.hud.dialog.card(actOneCard(s.brand, s.day), [{ label: "Keep cooking", onChoose: next }]); });
     }
     if (!s.skipSummaries) cards.push((next) => this.showSummary(booked, next));
     cards.push((next) => this.offerDeals(s, next));
@@ -556,12 +610,7 @@ export class GameController {
     void this.cloud.deleteSave();
     this.sound.play("fail");
     this.hud.setProblem(undefined);
-    this.hud.dialog.card(`<div class="reveal game-over"><div class="closed-sign" aria-hidden="true">CLOSED</div><h2>${title}</h2><p>${line}</p>
-      <div class="ledger"><span>Days open</span><b>${s.day}</b></div>
-      <div class="ledger"><span>Customers served</span><b>${s.totals.customers.toLocaleString("en-PH")}</b></div>
-      <div class="ledger"><span>Golden Spoons</span><b>${s.spoons}</b></div>
-      <div class="ledger"><span>Branches</span><b>${s.franchises.length}</b></div>
-      <p class="hint">Every big chef has closed a place or two. Try again?</p></div>`, [
+    this.hud.dialog.card(gameOverCard(s, title, line), [
       { label: "Back to the main menu", onChoose: () => this.showTitle() },
     ]);
   }
@@ -711,7 +760,11 @@ export class GameController {
   }
 
   private frame(now: number): void {
-    if (this.cloudReply && !this.hud.dialog.isOpen) {
+    if (this.movedIn && !this.hud.dialog.isOpen) {
+      const arrived = this.movedIn;
+      this.movedIn = undefined;
+      this.settleMove(arrived);
+    } else if (this.cloudReply && !this.hud.dialog.isOpen) {
       const { save } = this.cloudReply;
       this.cloudReply = undefined;
       this.settleCloud(save);

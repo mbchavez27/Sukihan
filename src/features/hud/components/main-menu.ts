@@ -20,7 +20,7 @@ export interface MenuOptions {
   readonly cloud?: MenuCloud;
 }
 
-export interface MenuCloud { readonly label: string; readonly note?: string; readonly onOpen: () => void }
+export interface MenuCloud { readonly label: string; /** What it is set to, like "Off" or "Day 12". */ readonly value: string; readonly onOpen: () => void }
 
 export interface MenuGraphics {
   readonly choice: QualityChoice;
@@ -102,7 +102,7 @@ export class MainMenu {
         <div class="dialog-actions">${resume}
           <button class="btn ${s ? "" : "primary big"}" data-menu="new">New game</button>
           <button class="btn" data-menu="how">How to play</button>
-        </div><div id="menu-cloud">${cloudRow(options.cloud)}</div><div class="menu-settings">${graphicsRow(options.graphics)}${options.settings ? settingsRows(options.settings) : ""}</div>
+        </div><div class="menu-settings">${graphicsRow(options.graphics)}<div id="menu-cloud">${cloudRow(options.cloud)}</div>${options.settings ? settingsRows(options.settings) : ""}</div>
       </div>`;
     this.root.hidden = false;
     this.onOpenChange(true);
@@ -117,7 +117,7 @@ export class MainMenu {
   }
 }
 
-const cloudRow = (c: MenuCloud | undefined): string => c ? `<button class="btn" data-menu="cloud">${esc(c.label)}</button>${c.note ? `<p class="menu-save">${esc(c.note)}</p>` : ""}` : "";
+const cloudRow = (c: MenuCloud | undefined): string => c ? `<button class="switch-row" data-menu="cloud">${icon("cloud")}<span>${esc(c.label)}</span><small>${esc(c.value)}</small></button>` : "";
 
 /** Switches under the menu buttons. They used to sit on the HUD; the HUD now keeps only what you need while playing. */
 const settingsRows = (o: MenuSettings): string => `

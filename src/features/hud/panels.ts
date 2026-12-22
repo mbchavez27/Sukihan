@@ -268,3 +268,19 @@ export function summaryCard(r: DayResult, problem: Problem | undefined): string 
     </div>`;
 }
 
+
+/** The brand is whatever a player typed, and can arrive in a save from elsewhere, so it is always escaped. */
+export const trophyCard = (t: { readonly title: string; readonly line: string }, brand: string, day: number): string =>
+  `<div class="reveal"><div class="trophy" aria-hidden="true"></div><h2>${esc(t.title)}</h2><p>${esc(t.line)}</p><p class="hint">${esc(brand)}, day ${day}.</p></div>`;
+
+export const actOneCard = (brand: string, day: number): string =>
+  `<h2>Act 1 complete!</h2><p>${esc(brand)} went from a street stall to a real restaurant in ${day} days. Now chase Golden Spoons and open branches across the country.</p>`;
+
+/** The line names the restaurant, so it is escaped too. */
+export const gameOverCard = (s: GameState, title: string, line: string): string =>
+  `<div class="reveal game-over"><div class="closed-sign" aria-hidden="true">CLOSED</div><h2>${esc(title)}</h2><p>${esc(line)}</p>
+      <div class="ledger"><span>Days open</span><b>${s.day}</b></div>
+      <div class="ledger"><span>Customers served</span><b>${s.totals.customers.toLocaleString("en-PH")}</b></div>
+      <div class="ledger"><span>Golden Spoons</span><b>${s.spoons}</b></div>
+      <div class="ledger"><span>Branches</span><b>${s.franchises.length}</b></div>
+      <p class="hint">Every big chef has closed a place or two. Try again?</p></div>`;

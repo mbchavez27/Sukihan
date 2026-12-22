@@ -27,3 +27,8 @@ export const CLOUD_KEY = "sukihan-cloud-v1";
 export const DAYS_PER_UPLOAD = 2;
 /** Minimum gap between presses of "Back up now". */
 export const BACKUP_COOLDOWN_MS = 30_000;
+/**
+ * Where the game lives now. Set only when building the copy for the old address, which then offers to move
+ * each player's restaurant there: browser saves don't follow a game to a new address.
+ */
+export const NEW_HOME = z.url().optional().catch(undefined).parse(import.meta.env.VITE_NEW_HOME || undefined);

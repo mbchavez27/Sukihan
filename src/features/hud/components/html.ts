@@ -30,6 +30,7 @@ export const section = (title: string, body: string): string => `<div class="gro
 export const stat = (value: string, label: string, tone = ""): string => `<div class="stat"><b class="${tone}">${value}</b><span>${label}</span></div>`;
 
 const ICONS = {
+  cloud: '<path d="M7 19h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.1 12.1 3.5 3.5 0 0 0 7 19z"/>',
   close: '<path d="M6 6l12 12M18 6 6 18"/>',
   shop: '<path d="M4 9h16l-1.5 11h-13z"/><path d="M8 9V7a4 4 0 0 1 8 0v2"/>',
   goals: '<path d="M6 21V4M6 4h11l-2 4 2 4H6"/>',
