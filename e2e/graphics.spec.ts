@@ -31,8 +31,7 @@ test("arrow keys move between graphics levels", async ({ page }) => {
 });
 
 test("changing graphics mid-day keeps the guests, the clock and the day", async ({ page }) => {
-  // It draws High without a graphics card in CI, which is slow.
-  test.setTimeout(180_000);
+  test.slow();
   await page.clock.install();
   await page.addInitScript((save) => {
     localStorage.setItem("sukihan-v3", save);
