@@ -6,21 +6,26 @@
   "description": "Sukihan: grow a Filipino street stall into a three-Golden-Spoon restaurant and a chain across the Philippines.",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "dev:api": "wrangler d1 migrations apply sukihan --local && wrangler dev --port 8787 --var DEV_LOGIN:true",
+    "build": "npm run typecheck && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p worker",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
+    "serve:e2e": "rm -rf .wrangler/e2e && npm run build && wrangler d1 migrations apply sukihan --local --persist-to .wrangler/e2e && wrangler dev --port 4173 --persist-to .wrangler/e2e --var DEV_LOGIN:true",
+    "deploy": "npm run build && wrangler d1 migrations apply sukihan --remote && wrangler deploy",
     "geo": "node scripts/build-ph-geo.mjs"
   },
   "dependencies": {
     "@fontsource/bungee": "^5.3.1",
     "@fontsource/nunito": "^5.3.1",
+    "jose": "^6.3.1",
     "three": "^0.187.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261217.1",
     "@playwright/test": "^1.66.1",
     "@types/node": "^26.6.12",
     "@types/three": "^0.187.0",
@@ -28,6 +33,7 @@
     "typescript": "^7.1.2",
     "vite": "^8.4.4",
     "vitest": "^5.1.2",
-    "world-atlas": "^2.0.2"
+    "world-atlas": "^2.0.2",
+    "wrangler": "^4.176.2"
   }
 }
