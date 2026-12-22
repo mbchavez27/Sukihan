@@ -6,14 +6,14 @@
   "description": "Sukihan: grow a Filipino street stall into a three-Golden-Spoon restaurant and a chain across the Philippines.",
   "scripts": {
     "dev": "vite",
-    "dev:api": "wrangler d1 migrations apply sukihan --local && wrangler dev --port 8787 --var DEV_LOGIN:true",
+    "dev:api": "wrangler d1 migrations apply sukihan --local && wrangler dev --port 8787",
     "build": "npm run typecheck && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit && tsc --noEmit -p worker",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
-    "serve:e2e": "rm -rf .wrangler/e2e && npm run build && wrangler d1 migrations apply sukihan --local --persist-to .wrangler/e2e && wrangler dev --port 4173 --persist-to .wrangler/e2e --var DEV_LOGIN:true",
+    "serve:e2e": "rm -rf .wrangler/e2e && npm run build && wrangler d1 migrations apply sukihan --local --persist-to .wrangler/e2e && node e2e/seed-players.ts > .wrangler/e2e/players.sql && wrangler d1 execute sukihan --local --persist-to .wrangler/e2e --file .wrangler/e2e/players.sql && wrangler dev --port 4173 --persist-to .wrangler/e2e",
     "deploy": "npm run build && wrangler d1 migrations apply sukihan --remote && wrangler deploy",
     "geo": "node scripts/build-ph-geo.mjs"
   },

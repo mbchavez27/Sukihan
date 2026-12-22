@@ -42,7 +42,7 @@ const savesOf = async (cookie: string) => {
 
 describe("guests", () => {
   it("are told they're not signed in", async () => {
-    expect(await (await call("GET", "/api/me")).json()).toEqual({ googleClientId: "client", devLogin: false });
+    expect(await (await call("GET", "/api/me")).json()).toEqual({ googleClientId: "client" });
   });
   it.each([["GET", "/api/save"], ["PUT", "/api/save"], ["DELETE", "/api/save"], ["DELETE", "/api/me"]])("can't %s %s", async (method, path) => {
     expect((await call(method, path)).status).toBe(401);
@@ -142,11 +142,8 @@ describe("protection", () => {
     vi.spyOn(console, "warn").mockImplementationOnce(() => {});
     expect((await call("POST", "/api/auth/google", { body: { credential: "a.b.c" } })).status).toBe(401);
   });
-  it("offers the test sign-in on localhost only, even if the switch leaks to production", async () => {
-    const dev = { ...env, DEV_LOGIN: "true" };
-    expect((await call("POST", "/api/auth/dev", { body: { player: "ana" }, env: dev })).status).toBe(404);
+  it("has no way in without Google, even on localhost", async () => {
     expect((await call("POST", "/api/auth/dev", { body: { player: "ana" }, host: "http://localhost:8787" })).status).toBe(404);
-    expect((await call("POST", "/api/auth/dev", { body: { player: "ana" }, env: dev, host: "http://localhost:8787" })).status).toBe(200);
   });
   it("stops a player who saves far too often, without touching their save", async () => {
     const ana = await cookieFor("ana");

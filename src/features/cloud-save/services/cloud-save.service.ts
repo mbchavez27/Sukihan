@@ -31,7 +31,6 @@ export type UploadReply = { readonly stored: true } | { readonly stored: false; 
 export const cloudApi = {
   me: async (): Promise<Me> => parse(await send("GET", "/api/me"), meSchema),
   signInWithGoogle: async (credential: string): Promise<void> => { check(await send("POST", "/api/auth/google", { credential })); },
-  signInForTesting: async (): Promise<void> => { check(await send("POST", "/api/auth/dev", { player: "tester" })); },
   signOut: async (): Promise<void> => { check(await send("POST", "/api/auth/logout")); },
   deleteAccount: async (): Promise<void> => { check(await send("DELETE", "/api/me")); },
   load: async (): Promise<CloudSave | undefined> => (await parse(await send("GET", "/api/save"), cloudSaveReplySchema)).cloud ?? undefined,

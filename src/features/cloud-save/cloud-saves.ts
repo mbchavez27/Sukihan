@@ -7,7 +7,7 @@ import { clearSyncRecord, loadSyncRecord, saveSyncRecord, withKnown, type SyncRe
 /** "off" means this copy of the game has no cloud behind it: a static host, offline, or sign-in not set up. */
 export type CloudStatus =
   | { readonly kind: "off" }
-  | { readonly kind: "guest"; readonly googleClientId: string; readonly devLogin: boolean }
+  | { readonly kind: "guest"; readonly googleClientId: string }
   | { readonly kind: "signed-in"; readonly backedUpDay?: number };
 
 export type BackupResult = "saved" | "conflict" | "failed" | "busy";
@@ -18,7 +18,7 @@ export type BackupResult = "saved" | "conflict" | "failed" | "busy";
  */
 export class CloudSaves {
   private account: { readonly kind: "off" } | { readonly kind: "guest" } | { readonly kind: "signed-in"; record: SyncRecord } = { kind: "off" };
-  private signInOptions = { googleClientId: "", devLogin: false };
+  private googleClientId = "";
   private sending?: Promise<BackupResult>;
 
   constructor(private readonly onChange: () => void, private readonly api: CloudApi = cloudApi) {}
@@ -26,24 +26,22 @@ export class CloudSaves {
   get status(): CloudStatus {
     const a = this.account;
     if (a.kind === "signed-in") return { kind: "signed-in", backedUpDay: a.record.uploaded?.day };
-    return a.kind === "guest" ? { kind: "guest", ...this.signInOptions } : { kind: "off" };
+    return a.kind === "guest" ? { kind: "guest", googleClientId: this.googleClientId } : { kind: "off" };
   }
 
   /** Finds out whether there is a cloud and who is signed in. */
   async connect(): Promise<void> {
     try {
-      const { googleClientId, devLogin, userId } = await this.api.me();
-      this.signInOptions = { googleClientId, devLogin };
-      this.account = userId ? { kind: "signed-in", record: loadSyncRecord(userId) } : { kind: googleClientId || devLogin ? "guest" : "off" };
+      const { googleClientId, userId } = await this.api.me();
+      this.googleClientId = googleClientId;
+      this.account = userId ? { kind: "signed-in", record: loadSyncRecord(userId) } : { kind: googleClientId ? "guest" : "off" };
     } catch { this.account = { kind: "off" }; }
     this.onChange();
   }
 
-  /** Signs in with a Google credential, or with the test account when there is none. */
-  async signIn(credential?: string): Promise<boolean> {
-    try {
-      await (credential === undefined ? this.api.signInForTesting() : this.api.signInWithGoogle(credential));
-    } catch { return false; }
+  /** Signs in with the credential Google's button gives. */
+  async signIn(credential: string): Promise<boolean> {
+    try { await this.api.signInWithGoogle(credential); } catch { return false; }
     await this.connect();
     return this.account.kind === "signed-in";
   }

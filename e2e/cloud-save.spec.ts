@@ -1,15 +1,29 @@
-import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect, test, type Browser, type Page } from "@playwright/test";
+import { PLAYERS_PER_WORKER, sessionToken } from "./players";
 
-/** Scope: the real Worker and a local database. Google itself is replaced by the localhost-only test sign-in. */
+/** Scope: the real Worker and a local database. Google is a stand-in button, and signing in hands over a seeded session. */
 const lateGame = JSON.parse(readFileSync(new URL("./fixtures/late-game.json", import.meta.url), "utf8")) as { brand: string; day: number };
 const stall = (brand: string, day: number) => JSON.stringify({ ...lateGame, brand, day });
 
+interface Player { readonly id: number; signIns: number }
+let playersUsed = 0;
+/** A player no other test uses. */
+const newPlayer = (): Player => ({ id: test.info().workerIndex * PLAYERS_PER_WORKER + playersUsed++, signIns: 0 });
+
+const PRETEND_GOOGLE = `window.google = { accounts: { id: {
+  initialize(o) { this.done = o.callback; },
+  renderButton(el) { const b = document.createElement("button"); b.textContent = "Sign in with Google"; b.onclick = () => this.done({ credential: "pretend" }); el.append(b); },
+} } };`;
+
 /** A fresh browser: nothing stored, and signing in as this player. */
-async function openDevice(browser: Browser, player: string, save?: string): Promise<Page> {
+async function openDevice(browser: Browser, player: Player, save?: string): Promise<Page> {
   const page = await (await browser.newContext()).newPage();
-  await page.route("**/api/auth/dev", (route) => route.continue({ postData: JSON.stringify({ player }) }));
+  await page.route("https://accounts.google.com/gsi/client", (route) => route.fulfill({ contentType: "text/javascript", body: PRETEND_GOOGLE }));
+  await page.route("**/api/auth/google", async (route) => {
+    await page.context().addCookies([{ name: "__Host-sukihan", value: sessionToken(player.id, player.signIns++), url: "https://localhost:4173", secure: true, httpOnly: true, sameSite: "Lax" }]);
+    await route.fulfill({ json: {} });
+  });
   // These tests are about saves, not looks, and some draw two devices at once.
   await page.addInitScript(() => localStorage.setItem("sukihan-graphics-v1", JSON.stringify({ choice: "low" })));
   await page.goto("/");
@@ -22,7 +36,7 @@ async function openDevice(browser: Browser, player: string, save?: string): Prom
 
 async function signIn(page: Page) {
   await page.getByRole("button", { name: "Cloud save Off" }).click();
-  await page.getByRole("button", { name: "Test sign-in" }).click();
+  await page.getByRole("button", { name: "Sign in with Google" }).click();
 }
 
 const cloudNote = (page: Page) => page.locator("#menu-cloud small");
@@ -65,7 +79,7 @@ test("the policy reads the same in the game and on its own page", async ({ page 
 });
 
 test("signing in backs up this device, and a second device picks it up", async ({ browser }) => {
-  const player = randomUUID();
+  const player = newPlayer();
   const phone = await openDevice(browser, player, stall("Lutong Bahay", 40));
   await signIn(phone);
   await expect(cloudNote(phone)).toHaveText("Day 41");
@@ -78,7 +92,7 @@ test("signing in backs up this device, and a second device picks it up", async (
 });
 
 test("two different saves: the player picks, and the other one can be brought back", async ({ browser }) => {
-  const player = randomUUID();
+  const player = newPlayer();
   const phone = await openDevice(browser, player, stall("Sa Ulap", 40));
   await signIn(phone);
   await expect(cloudNote(phone)).toHaveText("Day 41");
@@ -97,7 +111,7 @@ test("two different saves: the player picks, and the other one can be brought ba
 });
 
 test("signing out takes the restaurant off a shared computer, and signing in brings it back", async ({ browser }) => {
-  const page = await openDevice(browser, randomUUID(), stall("Computer Shop", 20));
+  const page = await openDevice(browser, newPlayer(), stall("Computer Shop", 20));
   await signIn(page);
   await expect(cloudNote(page)).toHaveText("Day 21");
   await page.getByRole("button", { name: "Cloud save" }).click();
@@ -112,7 +126,7 @@ test("signing out takes the restaurant off a shared computer, and signing in bri
 });
 
 test("when the cloud is down, signing out is refused and the save stays", async ({ browser }) => {
-  const page = await openDevice(browser, randomUUID(), stall("Brownout", 20));
+  const page = await openDevice(browser, newPlayer(), stall("Brownout", 20));
   await signIn(page);
   await expect(cloudNote(page)).toHaveText("Day 21");
   await page.route("**/api/save", (route) => route.fulfill({ status: 503, body: "{}" }));
@@ -124,7 +138,7 @@ test("when the cloud is down, signing out is refused and the save stays", async 
 });
 
 test("deleting cloud data signs out and keeps the restaurant here", async ({ browser }) => {
-  const player = randomUUID();
+  const player = newPlayer();
   const page = await openDevice(browser, player, stall("Paalam", 20));
   await signIn(page);
   await expect(cloudNote(page)).toHaveText("Day 21");
@@ -135,15 +149,14 @@ test("deleting cloud data signs out and keeps the restaurant here", async ({ bro
   await expect(page.getByRole("button", { name: "Cloud save Off" })).toBeVisible();
   expect((await localSave(page))?.brand).toBe("Paalam");
 
-  const other = await openDevice(browser, player);
-  await signIn(other);
-  await expect(cloudNote(other)).toHaveText("On");
-  await expect(other.getByRole("button", { name: "Continue" })).toHaveCount(0);
+  // The old session opens nothing anymore.
+  await page.context().addCookies([{ name: "__Host-sukihan", value: sessionToken(player.id, 0), url: "https://localhost:4173", secure: true }]);
+  expect(await page.evaluate(async () => (await fetch("/api/save")).status)).toBe(401);
 });
 
 test("a finished day uploads every other day, not every day", async ({ browser }) => {
   test.slow();
-  const page = await openDevice(browser, randomUUID(), stall("Tuwing Ikalawa", 20));
+  const page = await openDevice(browser, newPlayer(), stall("Tuwing Ikalawa", 20));
   await signIn(page);
   await expect(cloudNote(page)).toHaveText("Day 21");
   let uploads = 0;

@@ -252,7 +252,7 @@ export class GameController {
 
   private openCloud(): void {
     const status = this.cloud.status;
-    if (status.kind === "guest") return this.offerSignIn(status.googleClientId, status.devLogin);
+    if (status.kind === "guest") return this.offerSignIn(status.googleClientId);
     if (status.kind === "off") return;
     const day = status.backedUpDay;
     this.hud.dialog.card(`<h2>Cloud save</h2><div class="ledger"><span>Last backup</span><b>${day === undefined ? "None yet" : `Day ${day + 1}`}</b></div>${POLICY_LINK}`, [
@@ -273,19 +273,18 @@ export class GameController {
     ]);
   }
 
-  private offerSignIn(googleClientId: string, devLogin: boolean): void {
+  private offerSignIn(googleClientId: string): void {
     this.hud.dialog.card(`<h2>Cloud save</h2><p>Keep your restaurant safe and play it on any device.</p><div class="google-button" id="google-button"></div>${POLICY_LINK}`, [
       { label: "What we save", onChoose: () => this.showPolicy() },
-      ...(devLogin ? [{ label: "Test sign-in", onChoose: () => void this.signIn() }] : []),
       { label: "Not now", onChoose: () => {} },
     ], 1);
     const el = document.getElementById("google-button");
-    if (!el || !googleClientId) return;
+    if (!el) return;
     showGoogleButton(el, googleClientId, (credential) => { this.hud.dialog.close(); void this.signIn(credential); })
       .catch(() => { el.textContent = "Google sign-in couldn't load. Check your connection and try again."; });
   }
 
-  private async signIn(credential?: string): Promise<void> {
+  private async signIn(credential: string): Promise<void> {
     if (!(await this.cloud.signIn(credential))) return this.hud.toast("Couldn't sign you in. Your progress is still on this device.");
     this.hud.toast("Signed in. Your progress will be backed up.", "good");
     await this.checkCloud();

@@ -9,9 +9,8 @@ class FakeCloud implements CloudApi {
   userId: string | undefined = "ana";
   cloud: CloudSave | undefined;
   uploads = 0;
-  me = async () => ({ googleClientId: "client", devLogin: false, userId: this.userId });
+  me = async () => ({ googleClientId: "client", userId: this.userId });
   signInWithGoogle = async () => { this.userId = "ana"; };
-  signInForTesting = async () => { this.userId = "ana"; };
   signOut = async () => { this.userId = undefined; };
   deleteAccount = async () => { this.userId = undefined; this.cloud = undefined; };
   load = async () => this.cloud;

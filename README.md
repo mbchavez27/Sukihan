@@ -87,7 +87,7 @@ Hosted on Cloudflare, players can sign in with Google to back up their restauran
 
 The Worker is in `worker/`, the game's side in `src/features/cloud-save/`, and both share the Zod schemas there.
 
-**Run it locally:** `npm run build` once, then `npm run dev:api` in one terminal and `npm run dev` in another. A "Test sign-in" button stands in for Google; it only works on localhost.
+**Run it locally:** `npm run build` once, then `npm run dev:api` in one terminal and `npm run dev` in another. To sign in there too, add `http://localhost` and `http://localhost:5173` to the Google client's JavaScript origins. The browser tests don't need Google: they use pretend players in a throwaway database.
 
 **Deploy it (once):**
 

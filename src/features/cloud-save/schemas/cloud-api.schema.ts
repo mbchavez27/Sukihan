@@ -14,13 +14,10 @@ const saveSchema = z.record(z.string(), z.unknown());
 export const meSchema = z.object({
   /** Empty until Google sign-in is set up; the game then hides cloud saves. */
   googleClientId: z.string(),
-  devLogin: z.boolean(),
   userId: z.string().optional(),
 });
 export type Me = z.infer<typeof meSchema>;
 
-/** Local testing only: which pretend player to sign in as. */
-export const devLoginSchema = z.object({ player: z.string().min(1).max(100) });
 export const loginSchema = z.object({ credential: z.string().min(1).max(5000) });
 
 export const uploadSchema = z.object({

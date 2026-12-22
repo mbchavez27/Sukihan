@@ -1,4 +1,4 @@
-import { MAX_SAVE_CHARS, devLoginSchema, loginSchema, uploadSchema, type Me } from "../src/features/cloud-save/schemas/cloud-api.schema";
+import { MAX_SAVE_CHARS, loginSchema, uploadSchema, type Me } from "../src/features/cloud-save/schemas/cloud-api.schema";
 import { verifyGoogleCredential } from "./google";
 import { deleteCloudSave, loadCloudSave, storeSave } from "./saves";
 import { clearedCookie, deletePlayer, playerOf, signIn, signOut } from "./sessions";
@@ -8,8 +8,6 @@ export interface Env {
   readonly PLAYER_CHANGES: RateLimit;
   readonly SIGN_INS: RateLimit;
   readonly GOOGLE_CLIENT_ID: string;
-  /** "true" adds a sign-in without Google. Only ever works on localhost. */
-  readonly DEV_LOGIN?: string;
 }
 
 /** The largest save plus the few fields sent with it. */
@@ -20,8 +18,6 @@ const reply = (body: unknown, status = 200, headers: Record<string, string> = {}
 const problem = (status: number, error: string): Response => reply({ error }, status);
 
 const tooMany = (): Response => problem(429, "Too many requests. Try again in a minute.");
-
-const devLoginOn = (env: Env, url: URL): boolean => env.DEV_LOGIN === "true" && (url.hostname === "localhost" || url.hostname === "127.0.0.1");
 
 /** Only our own pages may change anything. Browsers set these headers themselves; a page can't fake them. */
 function fromOurSite(request: Request, url: URL): boolean {
@@ -52,15 +48,6 @@ async function logInWithGoogle(request: Request, env: Env, now: number): Promise
     console.warn("Google sign-in refused:", e instanceof Error ? e.message : e);
     return problem(401, "Google sign-in could not be verified");
   }
-  return welcome(env, googleSub, now);
-}
-
-async function logInForTesting(request: Request, env: Env, now: number): Promise<Response> {
-  const body = devLoginSchema.safeParse(await readBody(request));
-  return body.success ? welcome(env, `dev:${body.data.player}`, now) : problem(400, "Missing player");
-}
-
-async function welcome(env: Env, googleSub: string, now: number): Promise<Response> {
   const { userId, cookie } = await signIn(env.DB, googleSub, now);
   return reply({ userId }, 200, { "set-cookie": cookie });
 }
@@ -84,9 +71,8 @@ async function route(request: Request, env: Env): Promise<Response> {
 
   switch (action) {
     case "GET /api/me":
-      return reply({ googleClientId: env.GOOGLE_CLIENT_ID, devLogin: devLoginOn(env, url), userId: await playerOf(env.DB, request, now) } satisfies Me);
+      return reply({ googleClientId: env.GOOGLE_CLIENT_ID, userId: await playerOf(env.DB, request, now) } satisfies Me);
     case "POST /api/auth/google": return logInWithGoogle(request, env, now);
-    case "POST /api/auth/dev": return devLoginOn(env, url) ? logInForTesting(request, env, now) : problem(404, "Not found");
     case "POST /api/auth/logout":
       await signOut(env.DB, request);
       return reply({ ok: true }, 200, { "set-cookie": clearedCookie });
