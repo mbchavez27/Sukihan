@@ -90,7 +90,8 @@ src/
 │   │                                #   spoons (bars, inspector), franchise (costs, royalties, regions)
 │   ├── restaurant-view/             # three.js main screen
 │   │   ├── domain/layout.ts         # where tables, stoves, decor and the queue go per stage (testable)
-│   │   ├── models/                  # procedural low-poly people, furniture, kitchen, stall, decor
+│   │   ├── domain/quality.ts        # graphics levels and the Auto step-down (testable)
+│   │   ├── models/                  # procedural toy-style people, poses, dishes, furniture, kitchen, street, decor
 │   │   └── scene/                   # RestaurantScene + CustomerFlow (walk in, sit, eat, pay, leave)
 │   ├── map-view/                    # three.js Philippines: islands, landmarks, roads, fields, palms, cities, branches
 │   │   └── domain/geo.ts            # projection, point-on-land, road network (testable)
@@ -136,7 +137,9 @@ street around you has shophouses, apartments, power lines, traffic and people (`
 
 - **Design system:** a clean, light base in sili red with a Filipino street layer on top (fiesta, karton, sari-sari, banig, jeepney), one motif per screen. Documented in [`docs/design-system.md`](docs/design-system.md); asset licenses in [`ASSETS_LICENSES.md`](ASSETS_LICENSES.md).
 - **Three hubs:** the bottom bar is just cash, **Kusina** (menu, gear, chefs), **Lista** (chika and goals), **Negosyo** (shop, spoons, map) and the clock. Each evening a **Suki deal** offers three items at a quarter off; pick one or skip.
-- **Pixel food art:** every dish is a 16×16 sprite (`features/food-art/sprites.ts`), shown on plates, in orders, in the Shop menu and in the morning prep card.
+- **Pixel food art:** every dish is a 16×16 sprite (`features/food-art/sprites.ts`), shown in orders, in the Shop menu and in the morning prep card. On the tables each dish is a small 3D model (`models/dishes.ts`).
+- **Toy diorama:** rounded, smooth-shaded models built in code (no downloaded assets). People have jointed arms and legs and walk, sit, eat, cook and mop (`models/person-pose.ts`).
+- **Graphics setting:** Auto, Low, Medium or High in the main menu. It is saved on the device, so a new game keeps it.
 - **Carinderia props:** ulam chalkboard (lists your menu), rice kaldero, stand fan, condiment trays (patis, toyo, suka, calamansi), banig placemats, a parked tricycle and the "Bawal ang mangutang" sign. Buyable extras: banderitas, sorbetes cart, capiz lamps.
 - **Dialogue:** guests and chefs talk in Taglish (`features/dialogue/lines.ts`), with several lines per moment and no repeats back to back.
 - **Mobile first:** every tappable thing is at least 44px on touch screens, and e2e tests run on a Pixel 7 profile as well as desktop.
@@ -144,8 +147,22 @@ street around you has shophouses, apartments, power lines, traffic and people (`
 ## Performance
 
 Static models are baked (`bake` in `models/kit.ts`): every plain mesh under a table, a room, a person or the whole street block
-is merged into one mesh with per-vertex colours. Moving parts are marked with `keepLive` (heads, plates, doors, fan heads, fish, lamp bulbs).
-A busy fine-dining day went from ~2,600 draw calls to ~500. Shadows use plain PCF at 1024. Open the game with `?perf` to see fps and draw calls.
+is merged into one mesh per finish (matte, shiny, glowing) with per-vertex colours. Moving parts are marked with `keepLive` (plates, doors, fan heads, fish, lamp bulbs).
+Each person is a single skinned mesh, and guests share 24 looks, so a new arrival costs one draw call and no modelling.
+
+**Graphics levels** (`domain/quality.ts`) set the pixel ratio, shadow size and how often shadows are redrawn, corner rounding, segment counts, small extras and metal reflections.
+On Auto, the game starts at a level that suits the device and steps down if it stays under 40 fps for about four seconds; it never steps back up by itself.
+Changing the level mid-day rebuilds the models in place and keeps the guests, the clock and the camera.
+
+Heaviest frame at lunch rush on the late-game save, on a desktop with a graphics card (before these models: up to 514 draw calls and 74k triangles):
+
+| Level | Draw calls | Triangles |
+|---|---|---|
+| Low | 128–231 | 99k–151k |
+| Medium | 159–278 | 245k–445k |
+| High | 186–270 | 584k–737k |
+
+Open the game with `?perf` to see fps, draw calls, triangles and the active level.
 
 ## Calendar, rushes and sound
 

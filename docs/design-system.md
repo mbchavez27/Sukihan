@@ -4,7 +4,7 @@ Sukihan's UI is a **cream-paper game UI in sili red, with a Filipino street laye
 
 It should feel like a game, never like a minimal app, and never like a notebook: titles are painted signs (Bungee), not handwriting.
 
-All tokens live at the top of [`src/styles/hud.css`](../src/styles/hud.css). Use the tokens, never raw hex values, in HUD and UI code. The 3D world (`features/restaurant-view`, `features/map-view`) keeps its own palette.
+All tokens live at the top of [`src/styles/hud.css`](../src/styles/hud.css). Use the tokens, never raw hex values, in HUD and UI code. The 3D world (`features/restaurant-view`, `features/map-view`) keeps its own palette and its own look: a smooth toy diorama with rounded edges and matte, bright colors. Build models from the helpers in `models/kit.ts` so they follow the graphics level.
 
 ## Principles
 
@@ -94,7 +94,7 @@ Numbers that change (cash, clock, counts, prices) use `font-variant-numeric: tab
 
 ## HUD layout
 
-- **Top:** one status card (name, stars, fame, date), the current goal, and the menu button. Sound and the tutorial are switches inside the menu.
+- **Top:** one status card (name, stars, fame, date), the current goal, and the menu button. Sound and the tutorial are switches inside the menu, and Graphics is a four-way segmented control there (also on the title screen).
 - **Bottom, four things:** cash with a coin bag, **Kusina** (menu, kitchen gear, chefs), **Negosyo** (shop, goals, chika, spoons, map), and the clock with speed. On the map, Negosyo becomes **Kainan** (back).
 - **Patience** is three hearts on a waiting group that empty as they wait (turmeric when restless, red when angry). Timers on orders, food and bills stay small rings.
 
