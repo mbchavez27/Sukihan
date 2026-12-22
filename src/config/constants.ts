@@ -21,3 +21,9 @@ export const DAY_SAVE_MS = 3000;
 export const LEGACY_SAVE_KEY = "kainan-tycoon-v3";
 /** Graphics quality, kept per device and apart from the save. */
 export const GRAPHICS_KEY = "sukihan-graphics-v1";
+/** What this device last agreed on with the cloud. */
+export const CLOUD_KEY = "sukihan-cloud-v1";
+/** Cloud uploads happen every other business day, to stay well inside the free limits. */
+export const DAYS_PER_UPLOAD = 2;
+/** Minimum gap between presses of "Back up now". */
+export const BACKUP_COOLDOWN_MS = 30_000;

@@ -16,7 +16,11 @@ export interface MenuOptions {
   readonly graphics: MenuGraphics;
   /** Sound and tutorial switches, shown while a game is running. */
   readonly settings?: MenuSettings;
+  /** Cloud backup; left out when this copy of the game has no cloud. */
+  readonly cloud?: MenuCloud;
 }
+
+export interface MenuCloud { readonly label: string; readonly note?: string; readonly onOpen: () => void }
 
 export interface MenuGraphics {
   readonly choice: QualityChoice;
@@ -51,6 +55,7 @@ export class MainMenu {
         case "continue": this.close(); return o.onContinue();
         case "new": return o.onNewGame();
         case "how": return o.onHowToPlay();
+        case "cloud": return o.cloud?.onOpen();
         case "sound": case "tutorial": {
           const on = btn.getAttribute("aria-checked") !== "true";
           btn.setAttribute("aria-checked", String(on));
@@ -74,6 +79,14 @@ export class MainMenu {
     if (el) el.textContent = auto ? `Auto (${QUALITY_NAMES[level]})` : QUALITY_NAMES[level];
   }
 
+  /** Who is signed in is only known a moment after the menu opens. */
+  setCloud(cloud: MenuCloud | undefined): void {
+    if (!this.options) return;
+    this.options = { ...this.options, cloud };
+    const slot = this.root.querySelector("#menu-cloud");
+    if (slot) slot.innerHTML = cloudRow(cloud);
+  }
+
   get isOpen(): boolean { return !this.root.hidden; }
   get canResume(): boolean { return !!this.options?.inGame; }
 
@@ -89,7 +102,7 @@ export class MainMenu {
         <div class="dialog-actions">${resume}
           <button class="btn ${s ? "" : "primary big"}" data-menu="new">New game</button>
           <button class="btn" data-menu="how">How to play</button>
-        </div><div class="menu-settings">${graphicsRow(options.graphics)}${options.settings ? settingsRows(options.settings) : ""}</div>
+        </div><div id="menu-cloud">${cloudRow(options.cloud)}</div><div class="menu-settings">${graphicsRow(options.graphics)}${options.settings ? settingsRows(options.settings) : ""}</div>
       </div>`;
     this.root.hidden = false;
     this.onOpenChange(true);
@@ -103,6 +116,8 @@ export class MainMenu {
     this.onOpenChange(false);
   }
 }
+
+const cloudRow = (c: MenuCloud | undefined): string => c ? `<button class="btn" data-menu="cloud">${esc(c.label)}</button>${c.note ? `<p class="menu-save">${esc(c.note)}</p>` : ""}` : "";
 
 /** Switches under the menu buttons. They used to sit on the HUD; the HUD now keeps only what you need while playing. */
 const settingsRows = (o: MenuSettings): string => `

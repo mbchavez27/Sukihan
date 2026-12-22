@@ -1,4 +1,5 @@
-import { DAY_SECONDS, HUD_REFRESH_MS, MAX_VISIBLE_DINERS, MAX_VISIBLE_WALKOUTS, LEGACY_SAVE_KEY, SAVE_KEY, DAY_KEY, DAY_SAVE_MS } from "@/config/constants";
+import { DAY_SECONDS, HUD_REFRESH_MS, MAX_VISIBLE_DINERS, MAX_VISIBLE_WALKOUTS, LEGACY_SAVE_KEY, SAVE_KEY, DAY_KEY, DAY_SAVE_MS, BACKUP_COOLDOWN_MS } from "@/config/constants";
+import { CloudSaves, showGoogleButton, type CloudSave } from "@/features/cloud-save";
 import type { CityId } from "@/features/game-data";
 import { Hud, TUTORIAL_STEPS, calmFloor, dealsCard, inspectionCard, requestBubble, summaryCard, type AyosAction, type View } from "@/features/hud";
 import { MapScene } from "@/features/map-view";
@@ -48,6 +49,13 @@ function gpuName(): string | undefined {
   return typeof name === "string" ? name : undefined;
 }
 
+/** The restaurant kept on this device, if any. */
+const localSave = (): GameState | undefined => parseSave(readJson(SAVE_KEY)) ?? parseSave(readJson(LEGACY_SAVE_KEY));
+
+function clearLocalSave(): void {
+  for (const key of [SAVE_KEY, LEGACY_SAVE_KEY, DAY_KEY]) writeJson(key, null);
+}
+
 /** Marks that the "two tracks are open" card was shown. */
 const TRACKS_SEEN = "tracks-open-seen";
 
@@ -85,6 +93,10 @@ export class GameController {
   private rush?: "lunch" | "dinner";
   private lastAmbience = 0;
   private lastDaySave = 0;
+  private readonly cloud = new CloudSaves(() => this.hud.menu.setCloud(this.cloudMenu()));
+  /** The cloud's answer, waiting for a moment with no dialog open. */
+  private cloudReply?: { readonly save: CloudSave | undefined };
+  private lastBackup = -Infinity;
 
   constructor(worldRoot: HTMLElement, hudRoot: HTMLElement, private readonly rng: Rng = mathRng) {
     this.worldRoot = worldRoot;
@@ -107,8 +119,8 @@ export class GameController {
       tutorialChanged: () => { this.scene.setCalm(calmFloor(this.state?.tutorial)); this.save(); },
     });
     this.scene.setBubble(this.hud.bubble);
-    addEventListener("visibilitychange", () => { if (document.hidden) this.save(); });
-    addEventListener("pagehide", () => this.save());
+    addEventListener("visibilitychange", () => { if (document.hidden) this.saveOnLeaving(); });
+    addEventListener("pagehide", () => this.saveOnLeaving());
     window.claude?.hot?.snapshot(() => this.state);
   }
 
@@ -118,11 +130,12 @@ export class GameController {
     if (hot) this.load(hot, false);
     else this.showTitle();
     requestAnimationFrame((t) => this.frame(t));
+    void this.cloud.connect().then(() => this.checkCloud());
   }
 
   /** The title screen before any game is loaded. */
   private showTitle(): void {
-    const saved = parseSave(readJson(SAVE_KEY)) ?? parseSave(readJson(LEGACY_SAVE_KEY));
+    const saved = localSave();
     this.hud.menu.show({
       save: saved && menuSave(saved),
       inGame: false,
@@ -130,7 +143,150 @@ export class GameController {
       onNewGame: () => (saved ? this.confirmNewGame() : this.hud.dialog.newGame((brand) => this.begin(brand), true)),
       onHowToPlay: () => this.showHowToPlay(),
       graphics: this.graphicsMenu(),
+      cloud: this.cloudMenu(),
     });
+  }
+
+  // ---------- cloud saves ----------
+
+  private cloudMenu() {
+    const status = this.cloud.status;
+    if (status.kind === "off") return undefined;
+    const onOpen = () => this.openCloud();
+    if (status.kind === "guest") return { label: "Back up with Google", onOpen };
+    const day = status.backedUpDay;
+    return { label: "Cloud save", note: day === undefined ? "Not backed up yet" : `Backed up · Day ${day + 1}`, onOpen };
+  }
+
+  /** Asks the cloud what it has. The answer is acted on between dialogs, so it never interrupts a choice. */
+  private async checkCloud(): Promise<void> {
+    if (this.cloud.status.kind !== "signed-in") return;
+    const save = await this.cloud.fetch();
+    if (save !== "failed") this.cloudReply = { save };
+  }
+
+  private settleCloud(cloud: CloudSave | undefined): void {
+    const local = this.state ?? localSave();
+    const decision = this.cloud.decide(!!local, cloud);
+    if (decision === "nothing") return;
+    if (decision === "upload") return void this.backUp();
+    if (decision === "keep-playing") { if (local && this.cloud.isDue(local)) void this.backUp(); return; }
+    const theirs = parseSave(cloud?.saves[0]?.save);
+    if (!cloud || !theirs) return this.hud.toast("Your cloud save needs a newer version of the game. Reload to update.");
+    const takeCloud = () => { this.cloud.adopt(cloud.version, theirs); this.switchTo(theirs); };
+    if (!local) return takeCloud();
+    if (JSON.stringify(local) === JSON.stringify(theirs)) return this.cloud.adopt(cloud.version, theirs);
+    const keepLocal = () => { this.cloud.adopt(cloud.version); void this.backUp(); };
+    const options = [
+      { label: `Cloud: ${theirs.brand}, day ${theirs.day + 1}`, onChoose: takeCloud },
+      { label: `This device: ${local.brand}, day ${local.day + 1}`, onChoose: keepLocal },
+    ];
+    this.hud.dialog.choose("Which restaurant?", "This device and the cloud have different saves. The one you don't pick is replaced.", local.day > theirs.day ? options.toReversed() : options);
+  }
+
+  /** Puts another save on this device and carries on from it. */
+  private switchTo(s: GameState): void {
+    const playing = !!this.state;
+    if (this.arranging) this.arrange({ kind: "done" });
+    this.abandonDay();
+    this.state = undefined;
+    writeJson(SAVE_KEY, s);
+    writeJson(DAY_KEY, null);
+    if (playing) this.load(s, false);
+    else this.showTitle();
+  }
+
+  private async backUp(): Promise<ReturnType<CloudSaves["backUp"]>> {
+    const s = this.state ?? localSave();
+    if (!s) return "failed";
+    const result = await this.cloud.backUp(s);
+    if (result === "conflict") await this.checkCloud();
+    return result;
+  }
+
+  private openCloud(): void {
+    const status = this.cloud.status;
+    if (status.kind === "guest") return this.offerSignIn(status.googleClientId, status.devLogin);
+    if (status.kind === "off") return;
+    this.hud.dialog.card(`<h2>Cloud save</h2><p>Your restaurant is backed up every other day, and after big moments. Sign in on another device to continue there.</p>`, [
+      { label: "Back up now", onChoose: () => void this.backUpNow() },
+      { label: "Older saves", onChoose: () => void this.showOlderSaves() },
+      { label: "Sign out", onChoose: () => this.confirmSignOut() },
+      { label: "Delete my cloud data", onChoose: () => this.confirmDeleteAccount() },
+      { label: "Close", onChoose: () => {} },
+    ]);
+  }
+
+  private offerSignIn(googleClientId: string, devLogin: boolean): void {
+    this.hud.dialog.card(`<h2>Back up your restaurant</h2><p>Sign in to keep your progress safe and play on other devices. We never see your password, and don't keep your name or email.</p>
+      <div class="google-button" id="google-button"></div><p class="hint"><a href="./privacy.html" target="_blank" rel="noopener">What we store</a></p>`, [
+      { label: "Not now", onChoose: () => {} },
+      ...(devLogin ? [{ label: "Test sign-in", onChoose: () => void this.signIn() }] : []),
+    ]);
+    const el = document.getElementById("google-button");
+    if (!el || !googleClientId) return;
+    showGoogleButton(el, googleClientId, (credential) => { this.hud.dialog.close(); void this.signIn(credential); })
+      .catch(() => { el.textContent = "Google sign-in couldn't load. Check your connection and try again."; });
+  }
+
+  private async signIn(credential?: string): Promise<void> {
+    if (!(await this.cloud.signIn(credential))) return this.hud.toast("Couldn't sign you in. Your progress is still on this device.");
+    this.hud.toast("Signed in. Your progress will be backed up.", "good");
+    await this.checkCloud();
+  }
+
+  private async backUpNow(): Promise<void> {
+    if (!(this.state ?? localSave())) return this.hud.toast("There's no restaurant to back up yet.");
+    if (performance.now() - this.lastBackup < BACKUP_COOLDOWN_MS) return this.hud.toast("Backed up a moment ago.", "good");
+    const result = await this.backUp();
+    if (result === "saved") { this.lastBackup = performance.now(); this.hud.toast("Backed up.", "good"); }
+    if (result === "failed") this.hud.toast("Couldn't reach the cloud. Your progress is still on this device.");
+  }
+
+  private async showOlderSaves(): Promise<void> {
+    const cloud = await this.cloud.fetch();
+    if (cloud === "failed") return this.hud.toast("Couldn't reach the cloud. Try again later.");
+    const saves = (cloud?.saves ?? []).flatMap(({ save, savedAt }) => { const state = parseSave(save); return state ? [{ state, savedAt }] : []; });
+    if (!cloud || !saves.length) return this.hud.toast("Nothing is backed up yet.");
+    const when = (at: number) => new Date(at).toLocaleString("en-PH", { dateStyle: "medium", timeStyle: "short" });
+    this.hud.dialog.choose("Go back to an older save?", "This replaces the restaurant on this device.", [
+      { label: "Keep playing", onChoose: () => {} },
+      ...saves.map(({ state, savedAt }) => ({
+        label: `${state.brand}, day ${state.day + 1} (${when(savedAt)})`,
+        onChoose: () => { this.cloud.adopt(cloud.version); this.switchTo(state); },
+      })),
+    ]);
+  }
+
+  private confirmSignOut(): void {
+    this.hud.dialog.choose("Sign out?", "We'll back up your restaurant first, then remove it from this device. Sign in again to get it back.", [
+      { label: "Sign out", onChoose: () => void this.signOut() },
+      { label: "Stay signed in", onChoose: () => {} },
+    ]);
+  }
+
+  private async signOut(): Promise<void> {
+    const hasSave = !!(this.state ?? localSave());
+    const result = hasSave ? await this.backUp() : "saved";
+    if (result === "conflict") return;
+    if (result !== "saved" || !(await this.cloud.signOut())) return this.hud.toast("Couldn't back up, so you're still signed in. Try again later.");
+    if (this.arranging) this.arrange({ kind: "done" });
+    this.abandonDay();
+    this.state = undefined;
+    clearLocalSave();
+    this.showTitle();
+  }
+
+  private confirmDeleteAccount(): void {
+    this.hud.dialog.choose("Delete your cloud data?", "This deletes your account and all cloud saves for good. The restaurant on this device stays.", [
+      { label: "Keep it", onChoose: () => {} },
+      { label: "Delete for good", onChoose: () => void this.deleteAccount() },
+    ]);
+  }
+
+  private async deleteAccount(): Promise<void> {
+    if (await this.cloud.deleteAccount()) this.hud.toast("Your cloud data is deleted.", "good");
+    else this.hud.toast("Couldn't delete it. Try again later.");
   }
 
   // ---------- graphics ----------
@@ -181,6 +337,7 @@ export class GameController {
       onNewGame: () => this.confirmNewGame(),
       onHowToPlay: () => this.showHowToPlay(),
       graphics: this.graphicsMenu(),
+      cloud: this.cloudMenu(),
       settings: {
         muted: s.muted,
         onSound: (on) => { s.muted = !on; this.sound.setMuted(!on); this.save(); },
@@ -359,6 +516,7 @@ export class GameController {
     this.syncMap();
     this.hud.render(true);
     this.save();
+    if (this.cloud.isDue(s)) void this.backUp();
 
     // Big moments come one after another, then the usual summary.
     const cards: Array<(next: () => void) => void> = [];
@@ -394,8 +552,8 @@ export class GameController {
   /** The restaurant closes for good: show what the player built, clear the save, offer a fresh start. */
   private gameOver(s: GameState, title: string, line: string): void {
     this.state = undefined;
-    writeJson(SAVE_KEY, null);
-    writeJson(DAY_KEY, null);
+    clearLocalSave();
+    void this.cloud.deleteSave();
     this.sound.play("fail");
     this.hud.setProblem(undefined);
     this.hud.dialog.card(`<div class="reveal game-over"><div class="closed-sign" aria-hidden="true">CLOSED</div><h2>${title}</h2><p>${line}</p>
@@ -553,6 +711,11 @@ export class GameController {
   }
 
   private frame(now: number): void {
+    if (this.cloudReply && !this.hud.dialog.isOpen) {
+      const { save } = this.cloudReply;
+      this.cloudReply = undefined;
+      this.settleCloud(save);
+    }
     this.watchFrameRate(now - this.lastFrame);
     const realDt = Math.min(0.1, (now - this.lastFrame) / 1000);
     this.lastFrame = now;
@@ -656,6 +819,12 @@ export class GameController {
     if (!r) return;
     this.missed.add(id);
     if (loud) { this.hud.toast(pick(`missed-${r.kind}`, REQUEST_LINES.missed[r.kind])); this.sound.play("fail"); }
+  }
+
+  /** Closing or hiding the page: also sends up a finished day the cloud doesn't have. The browser may cut this short. */
+  private saveOnLeaving(): void {
+    this.save();
+    if (this.state && this.cloud.isDueOnLeaving(this.state)) void this.cloud.backUp(this.state, true);
   }
 
   /** Saves the game and, while the doors are open, the day in progress. Both go together so cash and the day agree. */

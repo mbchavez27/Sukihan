@@ -514,13 +514,17 @@ i.pay { color: var(--leaf); } i.hol { color: var(--sili); }
 /* Main menu: the wordmark card over the blurred street. Dialogs (z 10) open on top of it. */
 .main-menu { position: fixed; inset: 0; z-index: 9; display: grid; place-items: center; padding: 20px; background: rgba(247, 244, 240, 0.55); backdrop-filter: blur(8px); }
 .main-menu[hidden] { display: none; }
-.hud.menu-open > :not(.main-menu):not(.dialog-backdrop) { visibility: hidden; }
+.hud.menu-open > :not(.main-menu):not(.dialog-backdrop):not(.hud-toasts) { visibility: hidden; }
+.hud.menu-open > .hud-toasts { z-index: 11; top: calc(env(safe-area-inset-top) + 12px); }
 .menu-card { width: min(380px, 100%); text-align: center; padding: 32px 26px 24px; }
 .menu-kicker { margin: 0 0 4px; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .14em; color: var(--sili); }
 .menu-title { margin: 0; font-size: 44px; font-weight: 900; line-height: 1; letter-spacing: -0.03em; color: var(--text); }
 .menu-tagline { margin: 14px 0 4px !important; color: var(--text-2); }
 .menu-save { margin: -2px 0 4px !important; font-size: 13px; color: var(--text-2); }
 .menu-card .btn { width: 100%; }
+#menu-cloud:not(:empty) { margin-top: 10px; }
+#menu-cloud .menu-save { margin-top: 6px !important; }
+.google-button { display: grid; place-items: center; min-height: 44px; margin: 14px 0; }
 #hud-menu svg { width: 18px; height: 18px; }
 @media (max-width: 760px) { .menu-title { font-size: 38px; } .menu-card { padding: 28px 18px 18px; } }
 
