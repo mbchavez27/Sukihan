@@ -1,5 +1,7 @@
 # Sukihan
 
+**Play it: [sukihan.mbchavezz.workers.dev](https://sukihan.mbchavezz.workers.dev)**
+
 *Suki* is the loyal regular every Filipino eatery lives on; *-han* means "the place where". **Sukihan** is the place where everyone's a suki: grow a street stall into a three-Golden-Spoon restaurant and a chain across the Philippines.
 
 A simple restaurant game. Start with a street stall, two plastic tables and one stove, and grow it into a famous restaurant. Everything happens in a cozy 3D view: customers walk in, eat, pay and leave smiling or not.
@@ -98,7 +100,7 @@ The Worker is in `worker/`, the game's side in `src/features/cloud-save/`, and b
 
 ### Moving players to another address
 
-Browser saves belong to one web address. To move the game, build a copy for the old address with `VITE_NEW_HOME` set to the new one. That copy offers **Move my restaurant**, which opens the new address with the save packed inside the link. Keep the old address up: a restaurant can only be moved from there. (The first site, on GitHub Pages, was turned off on 2026-12-23.)
+Browser saves belong to one web address. To move the game, build a copy for the old address with `VITE_NEW_HOME` set to the new one. That copy offers **Move my restaurant**, which opens the new address with the save packed inside the link. Keep the old address up: a restaurant can only be moved from there.
 
 ## Project structure
 
