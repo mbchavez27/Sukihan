@@ -30,7 +30,10 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      # Once the NEW_HOME repository variable is set, this copy offers to move players to that address.
       - run: npm run build
+        env:
+          VITE_NEW_HOME: ${{ vars.NEW_HOME }}
       - name: Keep the build for the deploy
         uses: actions/upload-pages-artifact@v5
         with:

@@ -82,7 +82,7 @@ Hosted on Cloudflare, players can sign in with Google to back up their restauran
 - **When it uploads:** every other business day, after a new Golden Spoon or branch, when the page closes with a finished day not backed up, and on "Back up now".
 - **What is kept:** the last three saves in one D1 row, so an upload is one write. A long game's save is about 53 KB.
 - **Two devices:** each upload names the version it grew from. If another device saved in between, the server refuses (409) and the player picks.
-- **What we know about players:** Google's account number only, no name or email. See `public/privacy.html`.
+- **What we know about players:** Google's account number only, no name or email. The policy text is in `src/features/cloud-save/policy.ts`, shown in the game and at `/privacy`.
 
 The Worker is in `worker/`, the game's side in `src/features/cloud-save/`, and both share the Zod schemas there.
 
@@ -95,7 +95,11 @@ The Worker is in `worker/`, the game's side in `src/features/cloud-save/`, and b
 3. In [Google Cloud Console](https://console.cloud.google.com/auth/clients), create a **Web application** client. Add the site's address under **Authorized JavaScript origins**, and publish the app under **Audience**.
 4. Put the client ID in `GOOGLE_CLIENT_ID` in `wrangler.jsonc` and run `npm run deploy` again.
 
-Saves belong to one web address: players of the GitHub Pages copy don't see their restaurant on the Cloudflare one.
+### Moving players from GitHub Pages
+
+Browser saves belong to one web address, so players of the GitHub Pages copy won't see their restaurant on the Cloudflare one until they move it. After the Cloudflare site works, set the repository variable `NEW_HOME` (Settings → Secrets and variables → Actions → Variables) to its address and deploy `main`. The old copy then offers **Move my restaurant**, which opens the new address with the save packed inside the link. The old copy keeps its save.
+
+Leave the old site up: a player's restaurant can only be moved from there.
 
 ## Project structure
 
