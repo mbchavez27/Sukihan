@@ -6,8 +6,17 @@
   "compatibility_date": "2026-12-01",
   // Only /api runs the Worker; game files are served straight from dist and don't count toward its limits.
   "assets": { "directory": "./dist", "run_worker_first": ["/api/*"] },
-  // Replace database_id with the one `npx wrangler d1 create sukihan` prints. Local runs ignore it.
-  "d1_databases": [{ "binding": "DB", "database_name": "sukihan", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "worker/migrations" }],
+  // The id is not a secret: only this Cloudflare account can open the database. Local runs ignore it.
+  "d1_databases": [{ "binding": "DB", "database_name": "sukihan", "database_id": "d945371d-2403-4bf5-84af-c67acfb3de23", "migrations_dir": "worker/migrations" }],
+  // Preview copies would share the real players' database, so there are none.
+  "workers_dev": true,
+  "preview_urls": false,
+  // Per minute. One player can't use up everyone's daily database writes; sign-ins are looser because
+  // many players can share one address (mobile networks, computer shops).
+  "ratelimits": [
+    { "name": "PLAYER_CHANGES", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } },
+    { "name": "SIGN_INS", "namespace_id": "1002", "simple": { "limit": 60, "period": 60 } }
+  ],
   // The OAuth client ID is public by design. Empty hides the sign-in button.
   "vars": { "GOOGLE_CLIENT_ID": "" }
 }

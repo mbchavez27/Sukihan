@@ -5,6 +5,8 @@ import { clearedCookie, deletePlayer, playerOf, signIn, signOut } from "./sessio
 
 export interface Env {
   readonly DB: D1Database;
+  readonly PLAYER_CHANGES: RateLimit;
+  readonly SIGN_INS: RateLimit;
   readonly GOOGLE_CLIENT_ID: string;
   /** "true" adds a sign-in without Google. Only ever works on localhost. */
   readonly DEV_LOGIN?: string;
@@ -14,8 +16,10 @@ export interface Env {
 const MAX_BODY_CHARS = MAX_SAVE_CHARS + 500;
 
 const reply = (body: unknown, status = 200, headers: Record<string, string> = {}): Response =>
-  Response.json(body, { status, headers: { "cache-control": "no-store", ...headers } });
+  Response.json(body, { status, headers: { "cache-control": "no-store", "x-content-type-options": "nosniff", ...headers } });
 const problem = (status: number, error: string): Response => reply({ error }, status);
+
+const tooMany = (): Response => problem(429, "Too many requests. Try again in a minute.");
 
 const devLoginOn = (env: Env, url: URL): boolean => env.DEV_LOGIN === "true" && (url.hostname === "localhost" || url.hostname === "127.0.0.1");
 
@@ -29,9 +33,14 @@ function fromOurSite(request: Request, url: URL): boolean {
 async function readBody(request: Request): Promise<unknown> {
   if (!request.headers.get("content-type")?.startsWith("application/json")) return undefined;
   if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY_CHARS) return undefined;
-  const text = await request.text();
-  if (text.length > MAX_BODY_CHARS) return undefined;
-  try { return JSON.parse(text) as unknown; } catch { return undefined; }
+  // Content-Length can be missing, so the size is also checked while reading.
+  const decoder = new TextDecoder();
+  let text = "";
+  for await (const chunk of request.body ?? []) {
+    text += decoder.decode(chunk as Uint8Array, { stream: true });
+    if (text.length > MAX_BODY_CHARS) return undefined;
+  }
+  try { return JSON.parse(text + decoder.decode()) as unknown; } catch { return undefined; }
 }
 
 async function logInWithGoogle(request: Request, env: Env, now: number): Promise<Response> {
@@ -68,6 +77,10 @@ async function route(request: Request, env: Env): Promise<Response> {
   const now = Date.now();
   const action = `${request.method} ${url.pathname}`;
   if (request.method !== "GET" && !fromOurSite(request, url)) return problem(403, "Wrong site");
+  if (action.startsWith("POST /api/auth/") && url.pathname !== "/api/auth/logout") {
+    const { success } = await env.SIGN_INS.limit({ key: request.headers.get("cf-connecting-ip") ?? "unknown" });
+    if (!success) return tooMany();
+  }
 
   switch (action) {
     case "GET /api/me":
@@ -83,6 +96,7 @@ async function route(request: Request, env: Env): Promise<Response> {
   if (!known) return problem(404, "Not found");
   const userId = await playerOf(env.DB, request, now);
   if (!userId) return problem(401, "Sign in first");
+  if (request.method !== "GET" && !(await env.PLAYER_CHANGES.limit({ key: userId })).success) return tooMany();
   switch (action) {
     case "GET /api/save": return reply({ cloud: await loadCloudSave(env.DB, userId) });
     case "PUT /api/save": return upload(request, env, userId, now);

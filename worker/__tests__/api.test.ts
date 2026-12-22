@@ -8,6 +8,7 @@ import { playerOf, signIn } from "../sessions";
 /** Scope: the API against a real, throwaway D1 database held in memory. */
 const SITE = "https://sukihan.example";
 const DAY_MS = 24 * 60 * 60 * 1000;
+const limiter = (success: boolean): RateLimit => ({ limit: async () => ({ success }) });
 let stop: () => Promise<void>;
 let env: Env;
 
@@ -17,7 +18,7 @@ beforeAll(async () => {
   const db = local.env.DB;
   const sql = readFileSync(fileURLToPath(import.meta.resolve("../migrations/0001_init.sql")), "utf8").replace(/--.*$/gm, "");
   await db.batch(sql.split(";").map((s) => s.trim()).filter(Boolean).map((s) => db.prepare(s)));
-  env = { DB: db, GOOGLE_CLIENT_ID: "client" };
+  env = { DB: db, PLAYER_CHANGES: limiter(true), SIGN_INS: limiter(true), GOOGLE_CLIENT_ID: "client" };
 });
 afterAll(() => stop());
 beforeEach(async () => { await env.DB.batch(["saves", "sessions", "users"].map((t) => env.DB.prepare(`DELETE FROM ${t}`))); });
@@ -146,6 +147,18 @@ describe("protection", () => {
     expect((await call("POST", "/api/auth/dev", { body: { player: "ana" }, env: dev })).status).toBe(404);
     expect((await call("POST", "/api/auth/dev", { body: { player: "ana" }, host: "http://localhost:8787" })).status).toBe(404);
     expect((await call("POST", "/api/auth/dev", { body: { player: "ana" }, env: dev, host: "http://localhost:8787" })).status).toBe(200);
+  });
+  it("stops a player who saves far too often, without touching their save", async () => {
+    const ana = await cookieFor("ana");
+    const { version } = await upload(ana, { day: 1 });
+    const busy = { ...env, PLAYER_CHANGES: limiter(false) };
+    const body = { baseVersion: version, version: crypto.randomUUID(), save: { day: 2 } };
+    expect((await call("PUT", "/api/save", { cookie: ana, body, env: busy })).status).toBe(429);
+    expect(await savesOf(ana)).toEqual([{ day: 1 }]);
+  });
+  it("stops a flood of sign-ins before checking any of them", async () => {
+    const busy = { ...env, SIGN_INS: limiter(false) };
+    expect((await call("POST", "/api/auth/google", { body: { credential: "a.b.c" }, env: busy })).status).toBe(429);
   });
   it("answers 503 when the database refuses, such as over the daily limit", async () => {
     vi.spyOn(console, "error").mockImplementationOnce(() => {});
